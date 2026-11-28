@@ -259,6 +259,7 @@ static class Checks
             OrdinaryPortPreservesNativeBerth,
             OrdinaryPreparationFailureIsIncomplete,
             OrdinaryBerthAdjustmentFailuresStillStart,
+            OccupiedOrdinaryBerthUsesDockSurvey,
             ShipyardPlanAvailabilityAndShoreFallback,
             FortStartupUsesItsShipyard,
             AestrinPrefersLoadedDrydock,
@@ -606,6 +607,37 @@ static class Checks
         f.Finish();
         Check(f.Selected.Boat.purchased && f.Selected.Body.position.Equals(new Vector3(203, 2, 1)) && StarterMooring.Armed, "failed berth adjustments did not start at the native berth");
         Check(Plugin.Instance.Warnings.Any(w => w.Contains("Crab Beach berth clearance was skipped")) && Plugin.Instance.Warnings.Any(w => w.Contains("Large-boat berth distance was skipped")), "failed berth adjustments were not logged");
+    }
+
+    // A mod boat spawned into the recovery berth (San Juan at Al'Nilem,
+    // Asturias at Eastwind) sends the start to a clear berth or hold instead.
+    static void OccupiedOrdinaryBerthUsesDockSurvey()
+    {
+        foreach (var avoided in new[] { true, false })
+        {
+            var f = new Fixture(beforeBegin: x =>
+            {
+                SetupOrdinaryPort(x);
+                StartBerthPlanner.Occupant = "The planned hull overlaps resident boat BOAT SAN JUAN (260).";
+                StartBerthPlanner.FortPlan = avoided ? new StartBerthPlan
+                {
+                    Destination = x.Selected.Destination,
+                    Mode = StartBerthMode.OffshoreHeld,
+                    Position = new(230, 1, 20),
+                    ShorePosition = new(225, 3, 15)
+                } : null;
+            });
+            var recovery = f.Selected.Recovery;
+            f.Finish();
+            StartBerthPlanner.Occupant = null;
+            StartBerthPlanner.FortPlan = null;
+            Check(f.Selected.Boat.purchased && Plugin.Instance.Warnings.Any(w => w.Contains("BOAT SAN JUAN (260)")), "occupied ordinary berth did not start or log its occupant");
+            Check(StartBerthPlanner.LastAvoidNative != null && StartBerthPlanner.LastAvoidNative.Position.Equals(new Vector3(204, 2, 2)) && StartBerthPlanner.LastAvoidNative.ShorePosition.Equals(recovery.transform.position), "occupant avoidance did not start from the adjusted native berth and its shore");
+            if (avoided)
+                Check(f.Selected.Body.position.Equals(new Vector3(230, 1, 20)) && f.Selected.Berth.Mode == StartBerthMode.OffshoreHeld && OffshoreHold.Active != null && f.Menu.NativeTarget.position.Equals(new Vector3(225, 3, 15)) && f.Selected.Recovery == null && Plugin.Instance.LastBerth.Equals(new Vector3(230, 1, 20)) && Plugin.Instance.Warnings.Any(w => w.Contains("held in open water")), "occupied ordinary berth did not run as a planned-berth hold");
+            else
+                Check(f.Selected.Body.position.Equals(new Vector3(204, 2, 2)) && f.Selected.Berth.Mode == StartBerthMode.Moored && f.Selected.Recovery == recovery && Plugin.Instance.Warnings.Any(w => w.Contains("starting berth is used")), "unavoidable occupant did not keep the native berth");
+        }
     }
 
     static void OrdinaryPreparationFailureIsIncomplete()

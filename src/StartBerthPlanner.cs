@@ -1002,7 +1002,7 @@ namespace NewBeginnings
                     return Fail("The planned hull overlaps " + DescribeObstacle(obstacle) + ".", out reason);
             // Disabled resident hull capsules still reserve space on loaded islands.
             var footprint = new BerthClearance.Footprint { A = new Vector2(a.x, a.z), B = new Vector2(b.x, b.z), Radius = hull.Radius };
-            if (!ResidentsClear(own, footprint, out reason)) return false;
+            if (!ResidentsClear(own, footprint, HullMargin, true, out reason)) return false;
             // Survey the entire capsule footprint at <=1m spacing, including its
             // rounded ends. Every point must have measured seabed clearance.
             foreach (var local in DepthSamples(hull.HalfSegment, hull.Radius))
@@ -1015,12 +1015,76 @@ namespace NewBeginnings
             return true;
         }
 
-        private static bool ResidentsClear(Rigidbody own, BerthClearance.Footprint footprint, out string reason)
+        // A mod boat can spawn into an ordinary port's recovery berth, such as
+        // San Juan at Al'Nilem or Age of Exploration's Asturias at Eastwind.
+        // Only a measured hull overlap counts; near neighbours and boats that
+        // cannot be measured are left to the existing berth adjustments.
+        internal static bool BerthOccupied(Rigidbody body, BoatMooringRopes ropes, Vector3 position, Quaternion rotation,
+            out string reason)
+        {
+            if (!TryHull(body, ropes, out var hull, out reason) || !Finite(position) || !Finite(rotation))
+            { reason = null; return false; }
+            var center = position + rotation * hull.Center;
+            var offset = rotation * Vector3.forward * hull.HalfSegment;
+            var a = center + offset; var b = center - offset;
+            var footprint = new BerthClearance.Footprint { A = new Vector2(a.x, a.z), B = new Vector2(b.x, b.z), Radius = hull.Radius };
+            return !ResidentsClear(body, footprint, 0f, false, out reason);
+        }
+
+        private const float MaximumHoldDistance = 60f;
+
+        // The dock survey without its best-effort warning, for a caller that
+        // re-checks the result itself.
+        internal static bool TrySurvey(PortChoice destination, Rigidbody body, BoatMooringRopes ropes, BoatSize? size,
+            out StartBerthPlan plan) => TryPlanCore(destination, body, ropes, size, out plan, out _);
+
+        // With the starting berth occupied, take the surveyed mooring only if
+        // its full hull passes clearance and seabed checks. A best-effort
+        // survey berth may have passed rope reach alone. Otherwise hold the
+        // boat in the first clear open water straight out from the native
+        // berth, square to its dock; its cleats and shore stay the landing.
+        internal static bool TryAvoidOccupant(Rigidbody body, BoatMooringRopes ropes, StartBerthPlan surveyed,
+            StartBerthPlan native, out StartBerthPlan plan, out string reason)
+        {
+            plan = null;
+            if (!TryHull(body, ropes, out var hull, out reason) || !TryHeight(body, out var height, out reason)) return false;
+            var survey = new Survey();
+            if (surveyed != null && surveyed.Mode == StartBerthMode.Moored &&
+                Clear(body, hull, surveyed.Position, surveyed.Rotation, survey, out _))
+            {
+                plan = surveyed;
+                return true;
+            }
+            if (native.Front == null || native.Back == null)
+                return Fail("The starting berth has no dock cleats to hold beside.", out reason);
+            var front = native.Front.transform.position;
+            var back = native.Back.transform.position;
+            var along = Vector3.ProjectOnPlane(front - back, Vector3.up);
+            var outward = Vector3.ProjectOnPlane(native.Position - (front + back) * .5f, Vector3.up);
+            if (Finite(along) && along.sqrMagnitude >= .01f) outward = Vector3.ProjectOnPlane(outward, along);
+            var heading = Vector3.ProjectOnPlane(native.Rotation * Vector3.forward, Vector3.up);
+            if (!Finite(outward) || outward.sqrMagnitude < .01f || !Finite(heading) || heading.sqrMagnitude < .01f)
+                return Fail("The starting berth has no level direction away from its dock.", out reason);
+            outward = outward.normalized;
+            var level = Quaternion.LookRotation(heading.normalized, Vector3.up);
+            for (var distance = 2f; distance <= MaximumHoldDistance && !survey.Exhausted; distance += 2f)
+            {
+                var position = native.Position + outward * distance;
+                position.y = height;
+                if (!Clear(body, hull, position, level, survey, out reason)) continue;
+                plan = OffshorePlan(native.Destination, position, level, native);
+                return true;
+            }
+            return Fail($"No clear open water was found within {MaximumHoldDistance:F0} m of the starting berth. Last check: {reason}", out reason);
+        }
+
+        private static bool ResidentsClear(Rigidbody own, BerthClearance.Footprint footprint, float margin,
+            bool unmeasuredBlocks, out string reason)
         {
             reason = null;
             var midpoint = (footprint.A + footprint.B) * .5f;
             var center = new Vector3(midpoint.x, 0f, midpoint.y);
-            var reach = Vector2.Distance(footprint.A, footprint.B) * .5f + footprint.Radius + HullMargin;
+            var reach = Vector2.Distance(footprint.A, footprint.B) * .5f + footprint.Radius + margin;
             foreach (var other in Resources.FindObjectsOfTypeAll<BoatMooringRopes>())
             {
                 if (other == null || !StartDestinations.Loaded(other)) continue;
@@ -1029,8 +1093,8 @@ namespace NewBeginnings
                 var capsules = BerthClearance.RootHulls(body, true);
                 if (capsules.Length != 1)
                 {
-                    if (NearbyBounds(body, center, reach))
-                        return Fail("A nearby resident boat has unmeasurable hull bounds.", out reason);
+                    if (unmeasuredBlocks && NearbyBounds(body, center, reach))
+                        return Fail("Nearby resident boat " + body.name + " has unmeasurable hull bounds.", out reason);
                     continue;
                 }
                 var c = capsules[0];
@@ -1039,13 +1103,13 @@ namespace NewBeginnings
                     body.transform.lossyScale, c.center, c.radius, c.height, c.direction); }
                 catch (InvalidOperationException)
                 {
-                    if (NearbyBounds(body, center, reach))
-                        return Fail("A nearby resident hull has invalid geometry.", out reason);
+                    if (unmeasuredBlocks && NearbyBounds(body, center, reach))
+                        return Fail("Nearby resident boat " + body.name + " has invalid hull geometry.", out reason);
                     continue;
                 }
                 if (BerthClearance.SegmentDistance(footprint.A, footprint.B, otherHull.A, otherHull.B) -
-                    footprint.Radius - otherHull.Radius < HullMargin)
-                    return Fail("The planned hull overlaps a resident boat's berth.", out reason);
+                    footprint.Radius - otherHull.Radius < margin)
+                    return Fail("The planned hull overlaps resident boat " + body.name + ".", out reason);
             }
             return true;
         }

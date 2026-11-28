@@ -432,6 +432,9 @@ namespace NewBeginnings
                     if (pair.UseShipyardBerth)
                         Plugin.Instance?.Warn("The shipyard berth is unavailable. Using this location's ordinary starting berth.");
                     selected.Berth = OrdinaryBerthPlan(selected);
+                    try { SurveyOccupiedBerth(selected); }
+                    catch (Exception exception)
+                    { Plugin.Instance?.Warn("Occupied-berth survey was skipped; the native berth is used. " + exception.Message); }
                 }
                 if (selected.Boat != pair.Boat.Boat || selected.Saveable != pair.Boat.Saveable)
                     Plugin.Instance?.Warn("The selected boat changed while scenery loaded. Using the boat now loaded for that selection.");
@@ -481,6 +484,31 @@ namespace NewBeginnings
                 Mode = native != null ? StartBerthMode.Preserved : StartBerthMode.Moored,
                 Front = selected.FrontMooring, Back = selected.BackMooring,
                 FrontRope = native?.FrontRope, BackRope = native?.BackRope };
+        }
+
+        // Another boat lying in the recovery berth gets a clear surveyed
+        // mooring or an open-water hold beside it instead, and the start then
+        // runs as a planned-berth start. If neither is clear, the native
+        // berth is used as before.
+        private static void SurveyOccupiedBerth(ResolvedStart selected)
+        {
+            if (selected.Berth.Mode != StartBerthMode.Moored ||
+                !StartBerthPlanner.BerthOccupied(selected.Body, selected.Ropes, selected.Berth.Position,
+                    selected.Berth.Rotation, out var occupant)) return;
+            StartBerthPlanner.TrySurvey(selected.Destination, selected.Body, selected.Ropes, selected.Size, out var surveyed);
+            if (!StartBerthPlanner.TryAvoidOccupant(selected.Body, selected.Ropes, surveyed, selected.Berth,
+                out var plan, out var reason))
+            {
+                Plugin.Instance?.Warn(occupant + " No clear berth or open water was found, so the starting berth is used. " + reason);
+                return;
+            }
+            Plugin.Instance?.Warn((occupant + (plan.Mode == StartBerthMode.Moored
+                ? " This port's starting berth is taken, so the boat moors at another berth here. " + plan.OffshoreDiagnostics
+                : " This port's starting berth is taken, so the boat is held in open water beside it.")).TrimEnd());
+            selected.Berth = plan;
+            selected.Recovery = null;
+            selected.FrontMooring = plan.Front;
+            selected.BackMooring = plan.Back;
         }
 
         private static bool NativeRecoveryReady(out string reason)

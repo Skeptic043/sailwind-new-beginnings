@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.4
+
+### Fixed
+
+- Starting boat no longer spawns inside [San Juan](https://github.com/FluffyJesus/San_Juan) at Al'Nilem or the [Age of Exploration](https://github.com/winterspices/AgeOfExploration) Asturias at Eastwind
+
 ## 1.7.2
 
 ### Added

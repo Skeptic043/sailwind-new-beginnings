@@ -44,7 +44,8 @@ candidate_members = '\n'.join((method(marker) for marker in [
     'private sealed class ShoreFailures',
     'private static IEnumerable<DockPair> SupportedDockPairs(',
     'private static IEnumerable<DockCandidate> DockCandidates(',
-    'private static IEnumerable<Vector3> DockOffsets('
+    'private static IEnumerable<Vector3> DockOffsets(',
+    'internal static bool TryAvoidOccupant('
 ]))
 candidate_members += '\n' + method('private static bool RopePair(').replace('RopePair(', 'NativeRopePair(')
 for marker in [
@@ -69,11 +70,12 @@ for marker in [
     'private static bool Finite(float',
     'private static bool Finite(Vector3',
     'internal static bool RopeFits(',
-    'private static bool PirateRequiresOffshore('
+    'private static bool PirateRequiresOffshore(',
+    'private const float MaximumHoldDistance'
 ]:
     start = source.index(marker)
     candidate_members += '\n' + source[start:source.index(';', start) + 1]
-candidate_members = candidate_members.replace('internal static bool TryNativeShipyard(', 'private static bool TryNativeShipyard(').replace('internal static bool TryFortShipyardShore(', 'private static bool TryFortShipyardShore(').replace('internal static void PrepareShipyardMoorings(', 'private static void PrepareShipyardMoorings(')
+candidate_members = candidate_members.replace('internal static bool TryNativeShipyard(', 'private static bool TryNativeShipyard(').replace('internal static bool TryFortShipyardShore(', 'private static bool TryFortShipyardShore(').replace('internal static void PrepareShipyardMoorings(', 'private static void PrepareShipyardMoorings(').replace('internal static bool TryAvoidOccupant(', 'private static bool TryAvoidOccupant(')
 catalog = (root / 'src/SelectionCatalog.cs').read_text(encoding='utf-8')
 route_members = ''
 for marker in ['internal bool NeedsPlannedBerth =>', 'internal int Index =>']:

@@ -107,6 +107,7 @@ namespace UnityEngine
 
         public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x + b.x, a.y + b.y, a.z + b.z);
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x - b.x, a.y - b.y, a.z - b.z);
+        public static Vector3 operator *(Vector3 a, float n) => new(a.x * n, a.y * n, a.z * n);
         public static Vector3 Scale(Vector3 a, Vector3 b) => new(a.x * b.x, a.y * b.y, a.z * b.z);
         public override string ToString() => $"({x},{y},{z})";
     }
@@ -734,6 +735,7 @@ namespace NewBeginnings
         internal UnityEngine.Transform Frame { get => frame ?? Destination.Island.transform; set => frame = value; }
 
         internal StartBerthMode Mode;
+        internal string OffshoreDiagnostics;
 
         internal PortChoice Destination;
         internal bool OffshoreHeld => Mode == StartBerthMode.OffshoreHeld || Mode == StartBerthMode.ShipyardHeld;
@@ -835,6 +837,31 @@ namespace NewBeginnings
             LastRopes = ropes;
             plan = FortPlan;
             reason = null;
+            return plan != null;
+        }
+
+        // Occupant fills the native berth; FortPlan is the avoiding plan.
+        internal static string Occupant;
+        internal static bool BerthOccupied(UnityEngine.Rigidbody body, BoatMooringRopes ropes,
+            UnityEngine.Vector3 position, UnityEngine.Quaternion rotation, out string reason)
+        {
+            reason = Occupant;
+            return Occupant != null;
+        }
+
+        internal static bool TrySurvey(PortChoice site, UnityEngine.Rigidbody body, BoatMooringRopes ropes, BoatSize? size, out StartBerthPlan plan)
+        {
+            plan = null;
+            return false;
+        }
+
+        internal static StartBerthPlan LastAvoidNative;
+        internal static bool TryAvoidOccupant(UnityEngine.Rigidbody body, BoatMooringRopes ropes, StartBerthPlan surveyed,
+            StartBerthPlan native, out StartBerthPlan plan, out string reason)
+        {
+            LastAvoidNative = native;
+            plan = FortPlan;
+            reason = plan == null ? "injected no clear water" : null;
             return plan != null;
         }
 

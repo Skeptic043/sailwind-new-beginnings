@@ -883,9 +883,57 @@ static class PirateCandidateChecks
         Console.WriteLine("PASS " + (checks - before) + " actual-source Siren end-dock classification, five measured hull sizes, two frames, native-rope reach and permissive securing/shore fallback checks. Physics and native buoyancy are boundaries.");
     }
 
+    // A boat in the starting berth (San Juan at Al'Nilem): a surveyed
+    // mooring counts only if its full hull is clear; otherwise the boat is
+    // held in the first clear water straight out from the berth, square to
+    // its dock, keeping the berth's cleats and shore as its landing.
+    static void OccupiedBerthChecks()
+    {
+        var site = new PortChoice();
+        var shore = new Vector3(4, 3, 0);
+        var heading = Quaternion.LookRotation(new Vector3(0, 0, 1), Vector3.up);
+        var native = Make(site, new Vector3(10, 0, 2), heading, shore);
+        native.Mode = StartBerthMode.Moored;
+        native.Front = new GPButtonDockMooring();
+        native.Front.transform.position = new Vector3(6, 3, 5);
+        native.Back = new GPButtonDockMooring();
+        native.Back.transform.position = new Vector3(6, 3, -5);
+        var moored = Make(site, new Vector3(-30, 0, 5), heading, new Vector3(-28, 3, 5));
+        moored.Mode = StartBerthMode.Moored;
+        var tryIt = (StartBerthPlan surveyed) =>
+        {
+            var ok = TryAvoidOccupant(new Rigidbody(), new BoatMooringRopes(), surveyed, native, out var plan, out var why);
+            return (ok, plan, why);
+        };
+        Reset();
+        measuredHull = new Hull(); measuredHeight = .5f;
+        var r = tryIt(moored);
+        Check(r.ok && r.plan == moored && clearCalls == 1, "clear surveyed mooring was not kept");
+        Reset();
+        measuredHull = new Hull(); measuredHeight = .5f;
+        clear = n => n >= 4;
+        r = tryIt(moored);
+        Check(r.ok && r.plan.Mode == StartBerthMode.OffshoreHeld && Near(r.plan.Position, new Vector3(16, .5f, 2)) && clearCalls == 4, "rope-only surveyed mooring was accepted, or the hold was not the first clear water square to the dock");
+        Check(Near(r.plan.ShorePosition, shore) && r.plan.Front == native.Front && r.plan.Back == native.Back, "open-water hold lost the berth's landing shore or cleats");
+        Check(Near(r.plan.Frame.rotation * r.plan.LocalRotation * Vector3.forward, new Vector3(0, 0, 1)), "open-water hold lost the berth's heading");
+        Reset();
+        measuredHull = new Hull(); measuredHeight = .5f;
+        var held = Make(site, new Vector3(40, 0, 0), heading, shore);
+        held.Mode = StartBerthMode.OffshoreHeld;
+        r = tryIt(held);
+        Check(r.ok && r.plan != held && Near(r.plan.Position, new Vector3(12, .5f, 2)) && clearCalls == 1, "survey's own offshore hold was used instead of water beside the berth");
+        Reset();
+        measuredHull = new Hull(); measuredHeight = .5f;
+        clear = _ => false;
+        r = tryIt(null);
+        Check(!r.ok && r.plan == null && r.why.Contains("No clear open water") && r.why.Contains("hull boundary") && clearCalls == 30, "unclear water was accepted or the search was not bounded at 60 m");
+        measuredHull = null;
+    }
+
     static int Main()
     {
         SirenSongChecks();
+        OccupiedBerthChecks();
         ShipyardSecuringChecks();
         NativeYardChecks();
         FortOuterChecks();
