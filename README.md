@@ -102,6 +102,10 @@ HMS Leopard is especially large and can struggle at ports that work for other la
 - HMS Leopard's starter sail can briefly flash fully deployed when unfurling, then return to its actual reefing position.
 - At-sea scenarios using the Jong can start you in the water instead of on deck.
 
+## Mod authors
+
+New Beginnings finds added ports and boats automatically, and mods can optionally register extra details for them. [Describing a starting port](https://github.com/Skeptic043/sailwind-new-beginnings/blob/main/PORT_AUTHORS.md) covers preferred docks, berths, mooring pairs, shore locations and shipyards, and [Naming a boat](https://github.com/Skeptic043/sailwind-new-beginnings/blob/main/BOAT_AUTHORS.md) covers display names for added boats.
+
 ## AI Use
 
 AI was used to write all of the code in this project. The original concept, design direction, testing, debugging, and release decisions are my own. If you prefer not to use mods developed with AI assistance, I understand and respect that choice.
