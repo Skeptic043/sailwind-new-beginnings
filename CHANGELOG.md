@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.1
+
+### Changed
+
+- `Barrel of water` now appears in both `Food` and `Cargo`
+- Stoves and smokers moved from `Decor` to `Food`
+- Sun and rain totems moved from `Decor` to `Tools`
+- Trade-good tobacco crates and `Coffee (trade good)` moved to `Cargo`, and cleaned up duplicate labels on tobacco crates and `Coffee box`
+- Increased the text size on the `Items & Cargo` tab button
+
+### Fixed
+
+- On-boat item placement no longer puts items into unreachable voids or sealed wall spaces on the Brig and other boats
+
 ## 1.8.0
 
 ### New

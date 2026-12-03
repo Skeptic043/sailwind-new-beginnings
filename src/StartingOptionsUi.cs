@@ -168,8 +168,8 @@ namespace NewBeginnings
         {
             "Show all available vanilla and mod items.",
             "Navigation instruments, lanterns, maps, rods and tools.",
-            "Crated food and barrels first, then single food and drinks.",
-            "Furniture, stoves, beds, racks and decor.",
+            "Crated food and barrels first, then single food, drinks, stoves and smokers.",
+            "Furniture, beds, drying racks and decor.",
             "Bulk trade cargo crates and barrels.",
             "Small and inventory items added by mods.",
             "Large items and furniture added by mods.",
@@ -281,7 +281,7 @@ namespace NewBeginnings
                 moneyTab = Button(content, "Money tab", "Money", -1.66f, .75f, .64f, .47f, () => ShowTab(0));
                 reputationTab = Button(content, "Reputation tab", "Reputation", -.93f, .75f, .76f, .47f, () => ShowTab(1));
                 equipmentTab = Button(content, "Items & Cargo tab", "Items & Cargo", -.02f, .75f, 1.00f, .47f, () => { showingRandom = false; ShowTab(2); });
-                MenuUi.ButtonText(equipmentTab).transform.localScale = Vector3.one * .0095f;
+                MenuUi.ButtonText(equipmentTab).transform.localScale = Vector3.one * .0115f;
                 spawnTab = Button(content, "Spawn tab", "Spawn", .88f, .75f, .68f, .47f, () => ShowTab(3));
                 modsTab = Button(content, "Mods tab", "Mods", 1.60f, .75f, .64f, .47f, () => ShowTab(4));
             }
@@ -290,7 +290,7 @@ namespace NewBeginnings
                 moneyTab = Button(content, "Money tab", "Money", -1.54f, .75f, .74f, .47f, () => ShowTab(0));
                 reputationTab = Button(content, "Reputation tab", "Reputation", -.62f, .75f, .88f, .47f, () => ShowTab(1));
                 equipmentTab = Button(content, "Items & Cargo tab", "Items & Cargo", .44f, .75f, 1.12f, .47f, () => { showingRandom = false; ShowTab(2); });
-                MenuUi.ButtonText(equipmentTab).transform.localScale = Vector3.one * .010f;
+                MenuUi.ButtonText(equipmentTab).transform.localScale = Vector3.one * .012f;
                 spawnTab = Button(content, "Spawn tab", "Spawn", 1.50f, .75f, .76f, .47f, () => ShowTab(3));
             }
             message = owner.MakeLabel(content, "Starting options message", "", 0f, -.78f, .009f);
@@ -727,7 +727,7 @@ namespace NewBeginnings
                 case EquipmentFilter.Tools: return !entry.IsModded && entry.Category == EquipmentCategory.Tools;
                 case EquipmentFilter.Supplies: return !entry.IsModded && entry.Category == EquipmentCategory.Supplies;
                 case EquipmentFilter.Furniture: return !entry.IsModded && entry.Category == EquipmentCategory.Furniture;
-                case EquipmentFilter.Cargo: return !entry.IsModded && entry.Category == EquipmentCategory.Cargo;
+                case EquipmentFilter.Cargo: return !entry.IsModded && (entry.Category == EquipmentCategory.Cargo || entry.AlsoInCargo);
                 case EquipmentFilter.ModsSmall: return entry.IsModded && !entry.IsBig;
                 case EquipmentFilter.ModsLarge: return entry.IsModded && entry.IsBig;
                 case EquipmentFilter.Selected:

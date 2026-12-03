@@ -146,7 +146,80 @@ namespace NewBeginnings
             Check(Bounds(cap).max.x > 10, "authored native subcollider missing before initialization");
             Check(!StarterCargoGeometry.TryBounds(Item(true), Quaternion.identity, out _), "missing shape fabricated bounds");
             RunStackChecks();
-            Console.WriteLine($"PASS {checks} actual cargo geometry/placement checks: inactive/active, stale body, planned yaw, child offsets and scales, native shapes, floor, solid and embark volume, neighbor separation. Managed scene doubles; no live PhysX acceptance.");
+            RunBoatCargoReachabilityChecks();
+            Console.WriteLine($"PASS {checks} actual cargo geometry/placement checks: inactive/active, stale body, planned yaw, child offsets and scales, native shapes, floor, solid and embark volume, neighbor separation, boat cargo reachability. Managed scene doubles; no live PhysX acceptance.");
+        }
+
+        static void RunBoatCargoReachabilityChecks()
+        {
+            // Model a double-hull boat (like the Brig):
+            // - Open main deck at y=4.0 (ix 0..7, iz 0..7)
+            // - Companionway stairs stepping down at ix=3..4, iz=0..3 (y=3.5, 3.0, 2.5, 2.0)
+            // - Real cabin sole at y=2.0, ceiling=3.9 (ix 0..7, iz 3..7)
+            // - Sealed bilge void between hull and sole at y=1.2, ceiling=1.95 (ix 0..7, iz 3..7)
+            // - Hollow wall/bulkhead cavity at y=2.0, ceiling=3.9 (ix 8..10, iz 3..7) separated by a wall at ix=7|8
+            var cells = new List<BoatDeckCell>();
+            BoatDeckCell MakeCell(int ix, int iz, float floorY, float ceilingY, bool openDeck) => new()
+            {
+                Ix = ix,
+                Iz = iz,
+                X = ix * 0.25f,
+                Z = iz * 0.25f,
+                FloorY = floorY,
+                CeilingY = ceilingY,
+                Level = (int)MathF.Round(floorY / 0.5f),
+                OpenDeck = openDeck,
+                StrictInterior = true
+            };
+
+            for (var ix = 0; ix <= 7; ix++)
+            for (var iz = 0; iz <= 7; iz++)
+                cells.Add(MakeCell(ix, iz, 4.0f, float.PositiveInfinity, true));
+
+            // Companionway stairs from deck (y=4.0) down to hold sole (y=2.0)
+            for (var ix = 3; ix <= 4; ix++)
+            {
+                cells.Add(MakeCell(ix, 0, 3.5f, float.PositiveInfinity, true));
+                cells.Add(MakeCell(ix, 1, 3.0f, 4.8f, false));
+                cells.Add(MakeCell(ix, 2, 2.5f, 4.3f, false));
+            }
+
+            // Real hold sole + bilge void directly underneath the sole
+            for (var ix = 0; ix <= 7; ix++)
+            for (var iz = 3; iz <= 7; iz++)
+            {
+                cells.Add(MakeCell(ix, iz, 2.0f, 3.9f, false));
+                cells.Add(MakeCell(ix, iz, 1.2f, 1.95f, false)); // bilge void between hull and sole
+            }
+
+            // Sealed wall/bulkhead cavity at hold height, blocked by a wall between ix=7 and ix=8
+            for (var ix = 8; ix <= 10; ix++)
+            for (var iz = 3; iz <= 7; iz++)
+                cells.Add(MakeCell(ix, iz, 2.0f, 3.9f, false));
+
+            var reachable = BoatCargoPlanner.FilterReachableCells(cells, (a, b, _) =>
+                (a.Ix == 7 && b.Ix == 8) || (a.Ix == 8 && b.Ix == 7));
+
+            Check(reachable.TrueForAll(c => c.FloorY >= 1.99f), "bilge void cell beneath the sole leaked through reachability filter");
+            Check(reachable.TrueForAll(c => c.Ix <= 7), "sealed bulkhead cavity behind wall leaked through reachability filter");
+            Check(reachable.Exists(c => !c.OpenDeck && MathF.Abs(c.FloorY - 2.0f) < 0.01f), "real hold sole reachable via stairs was dropped");
+
+            var smallCrates = new List<BoatCargoItemSpec>();
+            for (var idx = 0; idx < 6; idx++)
+                smallCrates.Add(new BoatCargoItemSpec
+                {
+                    Index = idx,
+                    Width = 0.50f,
+                    Height = 0.45f,
+                    Depth = 0.50f,
+                    StackableBase = true,
+                    CanStackOnCrate = true
+                });
+
+            var plan = new BoatCargoPlanner(reachable).Plan(smallCrates);
+            Check(plan.Placed.Count == 6 && plan.Overflow.Count == 0, "small crates failed to pack into reachable hold");
+            Check(plan.Placed.TrueForAll(s => s.LocalBottomCenter.y >= 2.0f && s.LocalBottomCenter.x <= 7 * 0.25f),
+                "a small crate was placed in the bilge void or behind a bulkhead wall");
         }
     }
 }

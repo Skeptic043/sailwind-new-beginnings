@@ -61,31 +61,6 @@ namespace NewBeginnings
         internal static bool TryEmbarkAndPosition(BoatSpace space, ShipItem item, ItemRigidbody body, Vector3 pos, Quaternion rot) => true;
     }
 
-    internal sealed class BoatDeckCell { }
-    internal sealed class BoatCargoItemSpec
-    {
-        internal int Index;
-        internal float Width, Height, Depth;
-        internal bool StackableBase, CanStackOnCrate, AllowQuarterTurn;
-        internal int Priority;
-    }
-    internal sealed class BoatCargoSlot
-    {
-        internal int ItemIndex;
-        internal Vector3 LocalBottomCenter;
-        internal float YawDegrees;
-    }
-    internal sealed class BoatCargoPlacementResult
-    {
-        internal List<BoatCargoSlot> Placed = new();
-        internal List<int> Overflow = new();
-    }
-    internal sealed class BoatCargoPlanner
-    {
-        internal BoatCargoPlanner(IEnumerable<BoatDeckCell> cells) { }
-        internal BoatCargoPlacementResult Plan(IList<BoatCargoItemSpec> items, Func<Bounds, bool> clear = null) => new();
-    }
-
     internal class Plugin
     {
         public static Plugin Instance = new();

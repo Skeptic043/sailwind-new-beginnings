@@ -28,6 +28,7 @@ namespace NewBeginnings
         internal readonly bool AllowScaledPacking;
         internal readonly bool IsBig;
         internal bool IsCrateOrBarrel;
+        internal readonly bool AlsoInCargo;
         internal readonly string SourceName = "";
         internal readonly string SourceId = "";
         // Bottles only: true fills with water, false empties, null keeps the authored contents.
@@ -36,7 +37,7 @@ namespace NewBeginnings
 
         internal EquipmentEntry(int index, string prefabName, string itemType, string displayName, string key = null,
             bool? water = null, bool allowScaledPacking = false, EquipmentCategory category = EquipmentCategory.Tools,
-            bool isBig = false, bool isCrateOrBarrel = false)
+            bool isBig = false, bool isCrateOrBarrel = false, bool alsoInCargo = false)
         {
             Index = index;
             PrefabName = prefabName;
@@ -48,6 +49,7 @@ namespace NewBeginnings
             Category = category;
             IsBig = isBig;
             IsCrateOrBarrel = isCrateOrBarrel;
+            AlsoInCargo = alsoInCargo;
         }
 
         internal EquipmentEntry(int index, string prefabName, string itemType, string displayName,
@@ -83,7 +85,7 @@ namespace NewBeginnings
         private const float HookRowOffset = -4.5f;
         private static readonly EquipmentEntry[] Definitions = {
             new EquipmentEntry(1, "1 crate salmon (E)", "ShipItemCrate", "Box of salmon"),
-            new EquipmentEntry(10, "10 barrel water", "ShipItemBottle", "Barrel of water"),
+            new EquipmentEntry(10, "10 barrel water", "ShipItemBottle", "Barrel of water", alsoInCargo: true),
             new EquipmentEntry(11, "11 barrel rum", "ShipItemBottle", "Barrel of rum"),
             new EquipmentEntry(11, "11 barrel rum", "ShipItemBottle", "Barrel of rum (empty)", EmptyRumBarrelKey, water: false),
             new EquipmentEntry(34, "34 eel (E)", "ShipItemFood", "Uncooked eel"),
@@ -281,9 +283,20 @@ namespace NewBeginnings
 
             var lower = raw.ToLowerInvariant();
             var prefabLower = (prefab.name ?? "").ToLowerInvariant();
+            var isTradeGood = prefab.GetComponent<Good>() != null;
+            if (prefabLower.Contains("coffee box"))
+            {
+                return "Coffee box";
+            }
+            if (isTradeGood && prefabLower.Contains("coffee") && !prefabLower.Contains("barrel"))
+            {
+                return "Coffee (trade good)";
+            }
             if (item is ShipItemCrate && !lower.Contains("crate") && !lower.Contains("box"))
             {
                 raw = "Crate of " + char.ToLowerInvariant(raw[0]) + raw.Substring(1);
+                if (isTradeGood && prefabLower.Contains("tobacco"))
+                    raw += " (trade good)";
             }
             else if (prefabLower.Contains("barrel") && !lower.Contains("barrel"))
             {
@@ -332,17 +345,23 @@ namespace NewBeginnings
             if (item == null) return EquipmentCategory.Tools;
             var typeName = item.GetType().Name;
             var prefabLower = (prefab.name ?? "").ToLowerInvariant();
+            var isTradeGood = prefab.GetComponent<Good>() != null;
+
+            if (typeName == "ShipItemStove" ||
+                prefabLower.Contains("stove") ||
+                prefabLower.Contains("smoking rack"))
+                return EquipmentCategory.Supplies;
 
             if (item.category == TransactionCategory.furniture ||
-                typeName == "ShipItemBed" || typeName == "ShipItemStove" ||
+                typeName == "ShipItemBed" ||
                 typeName == "ShipItemPainting" || typeName == "ShipItemFurniture" ||
                 prefabLower.Contains("table") || prefabLower.Contains("chair") ||
                 prefabLower.Contains("shelf") || prefabLower.Contains("shelves") ||
                 prefabLower.Contains("flower pot") || prefabLower.Contains("painting") ||
-                prefabLower.Contains("drying rack") || prefabLower.Contains("smoking rack") ||
-                prefabLower.Contains("stove") || prefabLower.Contains("bed ") ||
+                prefabLower.Contains("drying rack") ||
+                prefabLower.Contains("bed ") ||
                 prefabLower.Contains("wind chimes") || prefabLower.Contains("model ship") ||
-                prefabLower.Contains("totem") || prefabLower.Contains("basket"))
+                prefabLower.Contains("basket"))
                 return EquipmentCategory.Furniture;
 
             if (item is ShipItemFood || item is ShipItemBottle ||
@@ -351,25 +370,29 @@ namespace NewBeginnings
                 typeName == "ShipItemTobacco" || typeName == "ShipItemElixir" ||
                 typeName == "ShipItemRandomElixir" || typeName == "ShipItemPipe" ||
                 prefabLower.Contains("firewood") || prefabLower.Contains("brining jar") ||
-                prefabLower.Contains("pipe ") || prefabLower.Contains("tobacco") ||
-                prefabLower.Contains("coffee") || prefabLower.Contains("tea box"))
+                prefabLower.Contains("pipe ") ||
+                (!isTradeGood && prefabLower.Contains("tobacco")) ||
+                (!isTradeGood && prefabLower.Contains("coffee")) ||
+                prefabLower.Contains("tea box"))
                 return EquipmentCategory.Supplies;
 
             if (item is ShipItemCrate crate)
             {
                 if (prefabLower.Contains("fishing hooks") || prefabLower.Contains("candle"))
                     return EquipmentCategory.Tools;
+                if (isTradeGood && prefabLower.Contains("tobacco"))
+                    return EquipmentCategory.Cargo;
                 if (prefabLower.Contains("firewood") || prefabLower.Contains("tobacco"))
                     return EquipmentCategory.Supplies;
                 var contained = crate.GetContainedPrefab();
                 if (contained != null && contained.GetComponent<ShipItemFood>() != null)
                     return EquipmentCategory.Supplies;
-                if (prefab.GetComponent<Good>() != null)
+                if (isTradeGood)
                     return EquipmentCategory.Cargo;
                 return EquipmentCategory.Supplies;
             }
 
-            if (prefab.GetComponent<Good>() != null)
+            if (isTradeGood)
                 return EquipmentCategory.Cargo;
 
             return EquipmentCategory.Tools;

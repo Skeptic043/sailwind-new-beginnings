@@ -57,6 +57,10 @@ namespace NewBeginnings
         internal const float VerticalGap = 0.02f;
         internal const float HeadroomMargin = 0.04f;
         internal const float MaxFloorSlopeDelta = 0.25f;
+        internal const float MinWalkableHeadroom = 1.10f;
+        internal const float MaxWalkStepHeight = 0.70f;
+        internal const float MinTransitOverlap = 0.90f;
+        internal const float MinReachOverlap = 0.50f;
         internal const int MaxHoldStackItems = 4;
         internal const float MaxHoldStackHeight = 2.4f;
         internal const int MaxDeckStackItems = 3;
@@ -104,6 +108,91 @@ namespace NewBeginnings
         }
 
         internal static long CellKey(int ix, int iz) => ((long)ix << 32) | (uint)iz;
+
+        // Keeps only deck and hold cells reachable from open-deck seeds without
+        // passing through walls or sealed cavities (such as the bilge gap between
+        // a boat's outer hull and its cabin sole).
+        internal static List<BoatDeckCell> FilterReachableCells(
+            List<BoatDeckCell> allCells,
+            Func<BoatDeckCell, BoatDeckCell, float, bool> isBlockedBetween = null)
+        {
+            if (allCells == null || allCells.Count == 0)
+                return new List<BoatDeckCell>();
+
+            var byColumn = new Dictionary<long, List<BoatDeckCell>>();
+            for (var i = 0; i < allCells.Count; i++)
+            {
+                var cell = allCells[i];
+                var key = CellKey(cell.Ix, cell.Iz);
+                if (!byColumn.TryGetValue(key, out var list))
+                {
+                    list = new List<BoatDeckCell>(2);
+                    byColumn[key] = list;
+                }
+                list.Add(cell);
+            }
+
+            var seeds = allCells.Where(c => c.OpenDeck && c.StrictInterior).ToList();
+            if (seeds.Count == 0)
+                seeds = allCells.Where(c => c.OpenDeck).ToList();
+            if (seeds.Count == 0)
+                return new List<BoatDeckCell>(allCells);
+
+            var reached = new HashSet<BoatDeckCell>();
+            var queue = new Queue<BoatDeckCell>();
+            for (var i = 0; i < seeds.Count; i++)
+            {
+                var seed = seeds[i];
+                if (reached.Add(seed))
+                    queue.Enqueue(seed);
+            }
+
+            var dx = new[] { -1, 1, 0, 0 };
+            var dz = new[] { 0, 0, -1, 1 };
+
+            while (queue.Count > 0)
+            {
+                var current = queue.Dequeue();
+                var currentHeadroom = current.CeilingY - current.FloorY;
+                if (currentHeadroom < MinWalkableHeadroom)
+                    continue;
+
+                for (var d = 0; d < 4; d++)
+                {
+                    var key = CellKey(current.Ix + dx[d], current.Iz + dz[d]);
+                    if (!byColumn.TryGetValue(key, out var neighbors))
+                        continue;
+
+                    for (var j = 0; j < neighbors.Count; j++)
+                    {
+                        var next = neighbors[j];
+                        if (reached.Contains(next))
+                            continue;
+                        if (Mathf.Abs(next.FloorY - current.FloorY) > MaxWalkStepHeight)
+                            continue;
+
+                        var overlapBottom = Mathf.Max(current.FloorY, next.FloorY);
+                        var overlapTop = Mathf.Min(current.CeilingY, next.CeilingY);
+                        var overlap = overlapTop - overlapBottom;
+                        var nextHeadroom = next.CeilingY - next.FloorY;
+                        var requiredOverlap = nextHeadroom >= MinWalkableHeadroom
+                            ? MinTransitOverlap
+                            : MinReachOverlap;
+                        if (overlap < requiredOverlap)
+                            continue;
+
+                        var probeY = overlapBottom + Mathf.Min(0.45f, overlap * 0.5f);
+                        if (isBlockedBetween != null && isBlockedBetween(current, next, probeY))
+                            continue;
+
+                        if (reached.Add(next) && nextHeadroom >= MinWalkableHeadroom)
+                            queue.Enqueue(next);
+                    }
+                }
+            }
+
+            return allCells.Where(reached.Contains).ToList();
+        }
 
         internal BoatCargoPlacementResult Plan(
             IList<BoatCargoItemSpec> items,
@@ -560,6 +649,13 @@ namespace NewBeginnings
                 }
             }
 
+            var rawCellCount = cells.Count;
+            cells = BoatCargoPlanner.FilterReachableCells(cells, (from, to, probeY) =>
+                IsStructureWallBetween(boatRoot, worldBoat, walk, structure, from, to, probeY));
+            var filteredOut = rawCellCount - cells.Count;
+            holdCount = cells.Count(c => !c.OpenDeck);
+            deckCount = cells.Count(c => c.OpenDeck);
+
             if (standing.Count == 0 && openDeckAll.Count > 0)
             {
                 var aboveWater = openDeckAll.Where(p => p.y > 0f).ToList();
@@ -584,7 +680,7 @@ namespace NewBeginnings
             var playerSpot = standing.OrderBy(p => FlatSqr(p - avg)).First();
 
             Plugin.Instance?.DebugLog(
-                $"Boat cargo scan on {boatRoot.name}: {cells.Count} cells ({holdCount} hold, {deckCount} deck), " +
+                $"Boat cargo scan on {boatRoot.name}: {cells.Count} cells ({holdCount} hold, {deckCount} deck, {filteredOut} unreachable filtered), " +
                 $"playerSpot={playerSpot}, embark={(embarkCol != null ? embarkCol.name + " [" + embarkCol.tag + "]" : "<none>")}, structure={structure.Count}.");
 
             space = new BoatSpace
@@ -689,6 +785,28 @@ namespace NewBeginnings
         internal static Quaternion BoatLocalToWalkRotation(BoatSpace space, Quaternion boatLocalRot) =>
             space.WalkCollider.rotation *
             (Quaternion.Inverse(space.WorldBoat.rotation) * (space.BoatRoot.rotation * boatLocalRot));
+
+        private static bool IsStructureWallBetween(
+            Transform boatRoot,
+            Transform worldBoat,
+            Transform walk,
+            HashSet<Collider> structure,
+            BoatDeckCell from,
+            BoatDeckCell to,
+            float probeLocalY)
+        {
+            var a = walk.TransformPoint(worldBoat.InverseTransformPoint(boatRoot.TransformPoint(
+                new Vector3(from.X, probeLocalY, from.Z))));
+            var b = walk.TransformPoint(worldBoat.InverseTransformPoint(boatRoot.TransformPoint(
+                new Vector3(to.X, probeLocalY, to.Z))));
+            if (Physics.Linecast(a, b, out var hitForward, 1 << 8, QueryTriggerInteraction.Ignore) &&
+                structure.Contains(hitForward.collider))
+                return true;
+            if (Physics.Linecast(b, a, out var hitBack, 1 << 8, QueryTriggerInteraction.Ignore) &&
+                structure.Contains(hitBack.collider))
+                return true;
+            return false;
+        }
 
         private static int CountNeighbors(Dictionary<long, List<Vector3>> columns, int ix, int iz, float y)
         {

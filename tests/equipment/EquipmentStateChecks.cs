@@ -38,6 +38,70 @@ static class EquipmentStateChecks
 
         PackingFailurePreservesNativeMembership(check);
         ResetAllowsNewStart(check);
+        CatalogNamingAndCategoryChecks(check);
+    }
+
+    static void CatalogNamingAndCategoryChecks(Action<bool, string> check)
+    {
+        EquipmentChecks.Setup();
+        var directory = PrefabsDirectory.instance.directory;
+        GameObject AddPrefab<T>(int index, string prefabName, string itemName, TransactionCategory category, bool isGood = false)
+            where T : ShipItem, new()
+        {
+            var go = new GameObject(prefabName);
+            var item = go.AddComponent<T>();
+            item.name = itemName;
+            item.category = category;
+            var save = go.AddComponent<SaveablePrefab>();
+            save.prefabIndex = index;
+            go.AddComponent<Rigidbody>();
+            go.AddComponent<Collider>();
+            go.AddComponent<MeshFilter>().sharedMesh = new Mesh();
+            go.AddComponent<MeshRenderer>().sharedMaterials = new[] { new Material { shader = new Shader() } };
+            if (isGood) go.AddComponent<Good>();
+            directory[index] = go;
+            return go;
+        }
+
+        AddPrefab<ShipItemStove>(105, "105 stove_small_M", "stove", TransactionCategory.furniture);
+        AddPrefab<ShipItemStove>(377, "377 smoking rack A", "smoker", TransactionCategory.furniture);
+        AddPrefab<ShipItemTotem>(163, "163 totem sun", "sun totem", TransactionCategory.otherItems);
+        AddPrefab<ShipItemTotem>(164, "164 totem rain", "rain totem", TransactionCategory.otherItems);
+        AddPrefab<ShipItem>(232, "232 (62) coffee", "coffee", TransactionCategory.otherItems, isGood: true);
+        AddPrefab<ShipItemTea>(373, "373 coffee box", "coffee", TransactionCategory.otherItems);
+        AddPrefab<ShipItemCrate>(211, "211 (41) tobacco blue (big)", "blue tobacco", TransactionCategory.otherItems, isGood: true);
+        AddPrefab<ShipItemCrate>(319, "319 crate of tobacco blue", "blue tobacco", TransactionCategory.otherItems);
+
+        var catalog = AdditionalEquipment.GetCatalog();
+
+        var water = catalog.Single(e => e.Index == 10);
+        check(water.Category == EquipmentCategory.Supplies && water.AlsoInCargo, "barrel of water must be in both Food (Supplies) and Cargo");
+
+        var stove = catalog.Single(e => e.Index == 105);
+        check(stove.Category == EquipmentCategory.Supplies, "stove must be in Food (Supplies)");
+
+        var smoker = catalog.Single(e => e.Index == 377);
+        check(smoker.Category == EquipmentCategory.Supplies, "smoker must be in Food (Supplies)");
+
+        var sunTotem = catalog.Single(e => e.Index == 163);
+        var rainTotem = catalog.Single(e => e.Index == 164);
+        check(sunTotem.Category == EquipmentCategory.Tools && rainTotem.Category == EquipmentCategory.Tools, "sun and rain totems must be in Tools");
+
+        var coffeeTrade = catalog.Single(e => e.Index == 232);
+        check(coffeeTrade.DisplayName == "Coffee (trade good)" && coffeeTrade.Category == EquipmentCategory.Cargo,
+            $"unexpected coffee trade good entry: {coffeeTrade.DisplayName} ({coffeeTrade.Category})");
+
+        var coffeeBox = catalog.Single(e => e.Index == 373);
+        check(coffeeBox.DisplayName == "Coffee box" && coffeeBox.Category == EquipmentCategory.Supplies,
+            $"unexpected coffee box entry: {coffeeBox.DisplayName} ({coffeeBox.Category})");
+
+        var tobaccoTrade = catalog.Single(e => e.Index == 211);
+        check(tobaccoTrade.DisplayName == "Crate of blue tobacco (trade good)" && tobaccoTrade.Category == EquipmentCategory.Cargo,
+            $"unexpected tobacco trade good entry: {tobaccoTrade.DisplayName} ({tobaccoTrade.Category})");
+
+        var tobaccoCrate = catalog.Single(e => e.Index == 319);
+        check(tobaccoCrate.DisplayName == "Crate of blue tobacco" && tobaccoCrate.Category == EquipmentCategory.Supplies,
+            $"unexpected tobacco crate entry: {tobaccoCrate.DisplayName} ({tobaccoCrate.Category})");
     }
 
     static void PackingFailurePreservesNativeMembership(Action<bool, string> check)

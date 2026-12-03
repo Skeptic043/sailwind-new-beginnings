@@ -51,5 +51,22 @@ markers = [
     'private static Bounds CargoClearanceBounds(',
     'private static bool IsInsideEmbarkVolume('
 ]
-(here / 'Production.generated.cs').write_text('using System;using System.Collections;using System.Collections.Generic;using System.Linq;using UnityEngine;namespace NewBeginnings { internal static partial class StarterCargo {\n' + '\n'.join((method(x) for x in markers)) + '\n' + '\n'.join((source[source.index(x):source.index(';', source.index(x)) + 1] for x in ['private const int MaxColumnItems', 'private const float MaxColumnHeight'])) + '\n}}', encoding='utf-8')
+boat_source = (here.parents[1] / 'src/BoatCargoPlacement.cs').read_text(encoding='utf-8')
+def extract_block(text, marker):
+    start = text.index(marker)
+    end = text.index('{', start) + 1
+    depth = 1
+    while depth:
+        depth += (text[end] == '{') - (text[end] == '}')
+        end += 1
+    return text[start:end]
+boat_types = [
+    'internal sealed class BoatDeckCell',
+    'internal sealed class BoatCargoItemSpec',
+    'internal sealed class BoatCargoPlacementResult',
+    'internal sealed class BoatCargoSlot',
+    'internal sealed class BoatCargoPlanner',
+]
+boat_code = '\n'.join(extract_block(boat_source, m) for m in boat_types)
+(here / 'Production.generated.cs').write_text('using System;using System.Collections;using System.Collections.Generic;using System.Linq;using UnityEngine;namespace NewBeginnings {\n' + boat_code + '\ninternal static partial class StarterCargo {\n' + '\n'.join((method(x) for x in markers)) + '\n' + '\n'.join((source[source.index(x):source.index(';', source.index(x)) + 1] for x in ['private const int MaxColumnItems', 'private const float MaxColumnHeight'])) + '\n}}', encoding='utf-8')
 print('Extracted actual cargo floor, footprint, spacing, solid and embark query methods')

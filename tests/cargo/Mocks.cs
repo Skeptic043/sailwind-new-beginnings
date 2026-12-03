@@ -55,6 +55,7 @@ namespace UnityEngine
 
         public float magnitude => MathF.Sqrt(x * x + y * y);
         public float sqrMagnitude => x * x + y * y;
+        public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.x - b.x, a.y - b.y);
     }
 
     public struct Quaternion
@@ -119,6 +120,7 @@ namespace UnityEngine
         }
 
         public bool Intersects(Bounds b) => min.x <= b.max.x && max.x >= b.min.x && min.y <= b.max.y && max.y >= b.min.y && min.z <= b.max.z && max.z >= b.min.z;
+        public void Expand(Vector3 amount) => size += amount;
     }
 
     public static class Mathf
@@ -130,6 +132,8 @@ namespace UnityEngine
         public static float Clamp(float x, float a, float b) => Math.Clamp(x, a, b);
         public static float Abs(float x) => MathF.Abs(x);
         public static float Max(float a, float b) => MathF.Max(a, b);
+        public static float Min(float a, float b) => MathF.Min(a, b);
+        public static int FloorToInt(float x) => (int)MathF.Floor(x);
         public static float Sqrt(float x) => MathF.Sqrt(x);
     }
 

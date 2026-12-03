@@ -449,6 +449,18 @@ public class ShipItemFood : ShipItem
 {
 }
 
+public class ShipItemStove : ShipItem
+{
+}
+
+public class ShipItemTea : ShipItem
+{
+}
+
+public class ShipItemTotem : ShipItem
+{
+}
+
 public enum TransactionCategory
 {
     retailFood,
