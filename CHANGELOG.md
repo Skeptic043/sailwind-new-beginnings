@@ -19,7 +19,7 @@
 
 ### Fixed
 
-- At-sea starts on hulls like the Jong and [Sh'ba](https://github.com/TheOriginOfAllEvil/Shattered-Seas-Expansion/releases/tag/sb0.2.1) now embark the player directly on deck instead of dropping them into the water
+- At-sea starts on hulls like the Jong and [Sh'ba](https://github.com/TheOriginOfAllEvil/Shroud-Small-Standalone) now embark the player directly on deck instead of dropping them into the water
 
 ## 1.7.4
 

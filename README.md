@@ -65,7 +65,7 @@ Port and boat selection has been tested with [Scrambled Seas: NANDbrew Edition](
 - [HMS Leopard](https://github.com/winterspices/HMSLeopard)
 - Happy Bay Boat
 - [Clipper](https://github.com/TheOriginOfAllEvil/Shattered-Seas-Expansion/releases/tag/b1.2.8)
-- [Sh'ba](https://github.com/TheOriginOfAllEvil/Shattered-Seas-Expansion/releases/tag/sb0.2.1)
+- [Sh'ba](https://github.com/TheOriginOfAllEvil/Shroud-Small-Standalone)
 - [Paraw](https://github.com/alesparise/FFLParaw-Sailwind-Mod)
 - [Old Chronian](https://github.com/Aquilarts/OldChronian)
 - [Dinghies](https://github.com/alesparise/Dinghies-Sailwind-Mod)
