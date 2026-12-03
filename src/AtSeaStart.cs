@@ -9,18 +9,24 @@ namespace NewBeginnings
     internal static class OpenWaterPicker
     {
         internal const int Attempts = 200;
+        internal const float UnitsPerDegree = 9000f;
+        // 3 degrees from any land = 27,000 world units.
+        internal const float OpenOceanClearance = 3f * UnitsPerDegree;
+        internal const float OpenOceanMargin = 5f * UnitsPerDegree;
 
         // Distance band from the anchor island and the clearance every island
         // centre must keep, in metres, for each at-sea place.
         internal static void Band(ScenarioPlace place, out float minimum, out float maximum, out float clearance)
         {
             if (place == ScenarioPlace.NearLand) { minimum = 600f; maximum = 1500f; clearance = 500f; }
+            else if (place == ScenarioPlace.OpenOcean) { minimum = OpenOceanClearance; maximum = OpenOceanClearance + OpenOceanMargin; clearance = OpenOceanClearance; }
             else { minimum = 2500f; maximum = 6000f; clearance = 2000f; }
         }
 
-        // A random direction and distance from the anchor. The first point that
-        // keeps its clearance and is open water wins; otherwise the open-water
-        // point farthest from every island, so the start still goes ahead.
+        // A random direction and distance from the anchor (or across the whole
+        // ocean box for OpenOcean). The first point that keeps its clearance
+        // and is open water wins; otherwise the open-water point farthest from
+        // every island, so the start still goes ahead.
         internal static bool TryPick(Vector2 anchor, IList<Vector2> islands, ScenarioPlace place,
             Func<Vector2, bool> openWater, System.Random random, out Vector2 point, out bool keptClearance)
         {
@@ -28,12 +34,36 @@ namespace NewBeginnings
             point = default(Vector2);
             keptClearance = false;
             var best = float.NegativeInfinity;
-            for (var attempt = 0; attempt < Attempts; attempt++)
+
+            float minX = anchor.x - OpenOceanMargin, maxX = anchor.x + OpenOceanMargin;
+            float minZ = anchor.y - OpenOceanMargin, maxZ = anchor.y + OpenOceanMargin;
+            if (place == ScenarioPlace.OpenOcean && islands != null && islands.Count > 0)
             {
-                var angle = random.NextDouble() * Math.PI * 2;
-                var distance = minimum + (float)random.NextDouble() * (maximum - minimum);
-                var candidate = anchor + new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle)) * distance;
-                var nearest = islands.Count == 0 ? float.PositiveInfinity :
+                // Stay strictly inside the island bounding box so the spawn
+                // never lands outside Sailwind's or Border Expander's world border.
+                minX = islands.Min(i => i.x);
+                maxX = islands.Max(i => i.x);
+                minZ = islands.Min(i => i.y);
+                maxZ = islands.Max(i => i.y);
+            }
+
+            var tries = place == ScenarioPlace.OpenOcean ? Attempts * 2 : Attempts;
+            for (var attempt = 0; attempt < tries; attempt++)
+            {
+                Vector2 candidate;
+                if (place == ScenarioPlace.OpenOcean)
+                {
+                    candidate = new Vector2(
+                        minX + (float)random.NextDouble() * (maxX - minX),
+                        minZ + (float)random.NextDouble() * (maxZ - minZ));
+                }
+                else
+                {
+                    var angle = random.NextDouble() * Math.PI * 2;
+                    var distance = minimum + (float)random.NextDouble() * (maximum - minimum);
+                    candidate = anchor + new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle)) * distance;
+                }
+                var nearest = islands == null || islands.Count == 0 ? float.PositiveInfinity :
                     islands.Min(island => (island - candidate).magnitude);
                 if (nearest <= best || !openWater(candidate)) continue;
                 best = nearest;
@@ -48,11 +78,8 @@ namespace NewBeginnings
     // hold or shore landing. The boat keeps native physics throughout.
     internal static class AtSeaStart
     {
-        private const float DeckGrid = 1.1f;
         // Room a barrel needs under a deck above it.
         private const float MinimumHeadroom = 1.3f;
-        private const float DeckBand = 2f;
-        private const float LayerHeight = 1.2f;
         private const float FirstLayerHeight = .8f;
         private const int MaximumRumBarrels = 40;
         // Enough for any sensible loadout; a huge customized quantity would
@@ -62,6 +89,12 @@ namespace NewBeginnings
             HarmonyLib.AccessTools.Field(typeof(BoatLocalItems), "cachedItems");
         private static readonly System.Reflection.FieldInfo ItemsLoadedField =
             HarmonyLib.AccessTools.Field(typeof(BoatLocalItems), "itemsLoaded");
+        private static readonly System.Reflection.FieldInfo EmbarkerObserverField =
+            HarmonyLib.AccessTools.Field(typeof(PlayerEmbarkerNew), "playerObserver");
+        private static readonly System.Reflection.FieldInfo EmbarkerControllerField =
+            HarmonyLib.AccessTools.Field(typeof(PlayerEmbarkerNew), "playerController");
+        private static readonly System.Reflection.MethodInfo PlayerEmbarkMethod =
+            HarmonyLib.AccessTools.Method(typeof(PlayerEmbarkerNew), "PlayerEmbark");
 
         internal static bool TryPlan(ResolvedStart selected, ScenarioPlace place, out StartBerthPlan plan, out string reason)
         {
@@ -117,95 +150,76 @@ namespace NewBeginnings
         internal sealed class DeckSurvey
         {
             internal Vector3 Player;
+            internal BoatCargoPlacement.BoatSpace Space;
             internal readonly List<CargoSlot> Slots = new List<CargoSlot>();
         }
 
-        // Every upward floor in each grid column, top deck first, holds below.
+        // Every upward floor in the fine walk-collider grid, lowest hold first.
         internal static DeckSurvey SurveyDeck(ResolvedStart selected)
         {
-            var embark = selected.Saveable.GetComponentsInChildren<BoatEmbarkCollider>(true)
-                .FirstOrDefault(item => item != null && item.walkCollider != null);
-            if (embark == null) return null;
-            var walk = embark.walkCollider;
-            var worldBoat = embark.transform.parent ?? selected.Saveable.transform;
-            var colliders = walk.GetComponentsInChildren<Collider>(true)
-                .Where(item => item.enabled && !item.isTrigger).ToArray();
-            if (colliders.Length == 0) return null;
-            var bounds = colliders[0].bounds;
-            foreach (var collider in colliders) bounds.Encapsulate(collider.bounds);
-            var columns = new Dictionary<long, List<Vector3>>();
-            var columnsX = Mathf.CeilToInt(bounds.size.x / DeckGrid);
-            var columnsZ = Mathf.CeilToInt(bounds.size.z / DeckGrid);
-            for (var i = 0; i < columnsX; i++)
-            for (var j = 0; j < columnsZ; j++)
+            if (!BoatCargoPlacement.TryScan(selected, out var space)) return null;
+            var survey = new DeckSurvey { Player = space.PlayerSpot, Space = space };
+            // Keep coarse slot estimates for fillWithRum barrel budgeting.
+            foreach (var cell in space.Cells)
             {
-                var origin = new Vector3(bounds.min.x + (i + .5f) * DeckGrid, bounds.max.y + 2f, bounds.min.z + (j + .5f) * DeckGrid);
-                var floors = new List<Vector3>();
-                // A collider is hit once per ray, so step below each surface
-                // to find the floors beneath it, such as a hold under the deck.
-                for (var step = 0; step < 8; step++)
+                if (cell.StrictInterior && cell.Ix % 4 == 0 && cell.Iz % 4 == 0 &&
+                    Flat(new Vector3(cell.X, cell.FloorY, cell.Z) - survey.Player).sqrMagnitude > 1.35f * 1.35f)
                 {
-                    if (!Physics.Raycast(origin, Vector3.down, out var hit, origin.y - bounds.min.y + 1f, 1 << 8,
-                        QueryTriggerInteraction.Ignore)) break;
-                    if (hit.collider.transform.IsChildOf(walk) && hit.normal.y > .8f) floors.Add(hit.point);
-                    origin = hit.point + Vector3.down * .05f;
-                }
-                if (floors.Count > 0) columns[Key(i, j)] = floors;
-            }
-            if (columns.Count == 0) return null;
-            // The main deck is the most common top height; cabin roofs and
-            // raised platforms more than a couple of metres above it are left out.
-            var deck = columns.Values.GroupBy(floors => Mathf.Round(floors[0].y * 2f) / 2f)
-                .OrderByDescending(group => group.Count()).First().Key;
-            var survey = new DeckSurvey();
-            var standing = new List<Vector3>();
-            // Main-deck points kept even at an edge, for a deck too narrow to
-            // have interior cells; never a hold floor.
-            var deckEdge = new List<Vector3>();
-            var slots = new List<CargoSlot>();
-            foreach (var pair in columns)
-            {
-                int i = (int)(pair.Key >> 32), j = (int)(pair.Key & 0xffffffff);
-                var floors = pair.Value;
-                for (var level = 0; level < floors.Count; level++)
-                {
-                    var floor = floors[level];
-                    if (floor.y > deck + DeckBand) continue;
-                    var local = selected.Saveable.transform.InverseTransformPoint(
-                        worldBoat.TransformPoint(walk.InverseTransformPoint(floor)));
-                    var mainDeck = level == 0 && Mathf.Abs(floor.y - deck) < .6f;
-                    if (mainDeck) deckEdge.Add(local);
-                    // Rails and hull edges let items slip overboard.
-                    if (!Interior(columns, i, j, floor.y)) continue;
-                    var headroom = level == 0 ? float.PositiveInfinity : floors[level - 1].y - floor.y;
-                    if (mainDeck) standing.Add(local);
-                    if (headroom >= MinimumHeadroom) slots.Add(new CargoSlot { Point = local, Headroom = headroom });
+                    var headroom = float.IsPositiveInfinity(cell.CeilingY) ? float.PositiveInfinity : cell.CeilingY - cell.FloorY;
+                    if (headroom >= MinimumHeadroom)
+                        survey.Slots.Add(new CargoSlot { Point = new Vector3(cell.X, cell.FloorY, cell.Z), Headroom = headroom });
                 }
             }
-            if (standing.Count == 0) standing.AddRange(deckEdge);
-            if (standing.Count == 0) return null;
-            var centre = new Vector3(standing.Average(point => point.x), 0f, standing.Average(point => point.z));
-            survey.Player = standing.OrderBy(point => Flat(point - centre).sqrMagnitude).First();
-            // Lowest floors first, so a hold fills before the deck; then
-            // nearest the middle of the boat.
-            survey.Slots.AddRange(slots
-                .Where(slot => Flat(slot.Point - survey.Player).sqrMagnitude > 1.5f * 1.5f)
-                .OrderBy(slot => Mathf.Round(slot.Point.y / .5f))
-                .ThenBy(slot => Flat(slot.Point - centre).sqrMagnitude));
             return survey;
         }
 
-        private static long Key(int i, int j) => ((long)i << 32) | (uint)j;
-
-        private static bool Interior(Dictionary<long, List<Vector3>> columns, int i, int j, float height)
-        {
-            foreach (var neighbour in new[] { Key(i - 1, j), Key(i + 1, j), Key(i, j - 1), Key(i, j + 1) })
-                if (!columns.TryGetValue(neighbour, out var floors) || !floors.Any(floor => Mathf.Abs(floor.y - height) < .4f))
-                    return false;
-            return true;
-        }
-
         private static Vector2 Flat(Vector3 value) => new Vector2(value.x, value.z);
+
+        // Ensures the player actually embarks onto the boat's walk collider at
+        // an at-sea start. On hulls whose world-space deck does not trigger
+        // PlayerEmbarkerNew.OnTriggerEnter on frame 1 (such as Sh'ba), an
+        // unembarked player would otherwise fall straight through into the sea.
+        internal static System.Collections.IEnumerator EnsurePlayerAboard(ResolvedStart selected, DeckSurvey survey)
+        {
+            if (selected?.Saveable == null || survey?.Space == null || survey.Space.EmbarkCollider == null)
+                yield break;
+            var deadline = Time.realtimeSinceStartup + 15f;
+            while (Time.realtimeSinceStartup < deadline &&
+                   (Refs.charController == null || !Refs.charController.enabled) && !GameState.playing)
+                yield return null;
+            if (selected.Saveable == null || Refs.charController == null || Refs.observerMirror == null)
+                yield break;
+            if (GameState.currentBoat != null) yield break;
+
+            var embarker = Resources.FindObjectsOfTypeAll<PlayerEmbarkerNew>()
+                .FirstOrDefault(e => e != null && e.gameObject.scene.isLoaded &&
+                                     EmbarkerObserverField?.GetValue(e) as Transform == Refs.observerMirror.transform &&
+                                     EmbarkerControllerField?.GetValue(e) as Transform == Refs.charController.transform);
+            if (embarker == null || PlayerEmbarkMethod == null) yield break;
+
+            var cc = Refs.charController;
+            var wasEnabled = cc.enabled;
+            cc.enabled = false;
+            try
+            {
+                var worldPos = survey.Space.BoatRoot.TransformPoint(survey.Player + Vector3.up * 0.95f);
+                var bow = Vector3.ProjectOnPlane(survey.Space.BoatRoot.forward, Vector3.up);
+                var worldRot = bow.sqrMagnitude > .01f ? Quaternion.LookRotation(bow) : survey.Space.BoatRoot.rotation;
+                Refs.observerMirror.transform.SetPositionAndRotation(worldPos, worldRot);
+                cc.transform.SetPositionAndRotation(worldPos, worldRot);
+                embarker.ObserverTriggerEnter(survey.Space.EmbarkCollider);
+                PlayerEmbarkMethod.Invoke(embarker, null);
+                Plugin.Instance?.DebugLog($"At-sea start embarked player directly on {survey.Space.BoatRoot.name} at boat-local {survey.Player}.");
+            }
+            catch (Exception exception)
+            {
+                Plugin.Instance?.Warn("At-sea direct player embark failed: " + exception.Message);
+            }
+            finally
+            {
+                cc.enabled = wasEnabled;
+            }
+        }
 
         // Parented to the boat, facing the bow. Native start code reads it once,
         // so it is removed shortly after.
@@ -223,6 +237,7 @@ namespace NewBeginnings
         private sealed class Cargo
         {
             internal SavePrefabData Data;
+            internal GameObject Prefab;
             internal bool Packable, Rum;
         }
 
@@ -230,29 +245,19 @@ namespace NewBeginnings
         // same path a saved game uses to put cargo back aboard. Sailwind spawns
         // it while the hull is held still and owns it from then on. Small items
         // go into crates the way a saved crate's contents are restored.
-        internal static void Stow(ResolvedStart selected, Dictionary<string, int> equipment, DeckSurvey survey, bool fillWithRum)
+        internal static void Stow(ResolvedStart selected, Dictionary<string, int> equipment, DeckSurvey survey, bool fillWithRum, bool dropOverflowInWater = true)
         {
             var items = selected.Saveable.GetComponent<BoatLocalItems>();
             if (items == null) { Plugin.Instance?.Warn("The starting boat has no native item cache; no deck cargo was added."); return; }
-            // Each floor takes stacked items up to its headroom; open deck takes three high.
-            // Each floor fills, stacked as its headroom allows, before the next
-            // floor up; Slots are already lowest floor first.
-            var places = survey.Slots.Select((slot, index) => new { slot, index })
-                .SelectMany(entry => Enumerable.Range(0, 3)
-                    .Where(layer => layer == 0 || FirstLayerHeight + layer * LayerHeight + .6f <= entry.slot.Headroom)
-                    .Select(layer => new { entry.slot.Point, entry.index, Layer = layer }))
-                .OrderBy(place => Mathf.Round(place.Point.y / .5f)).ThenBy(place => place.Layer).ThenBy(place => place.index)
-                .Select(place => place.Point + Vector3.up * (FirstLayerHeight + place.Layer * LayerHeight)).ToList();
-            if (places.Count == 0) places.Add(survey.Player + Vector3.up * FirstLayerHeight + Vector3.forward);
             var cargo = new List<Cargo>();
             if (equipment.Values.Sum(value => (long)value) > MaximumDeckItems)
                 Plugin.Instance?.Warn($"More than {MaximumDeckItems} items were chosen for an at-sea start; only the first {MaximumDeckItems} are stowed.");
             foreach (var pair in equipment.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
-                var data = Template(pair.Key, out var packable);
+                var data = Template(pair.Key, out var packable, out var prefab);
                 if (data == null) continue;
                 for (var count = 0; count < pair.Value && cargo.Count < MaximumDeckItems; count++)
-                    cargo.Add(new Cargo { Data = Copy(data), Packable = packable });
+                    cargo.Add(new Cargo { Data = Copy(data), Prefab = prefab, Packable = packable });
             }
             var carrier = AdditionalEquipment.CarrierPrefab(out var capacity);
             var carrierIndex = carrier != null ? carrier.GetComponent<SaveablePrefab>()?.prefabIndex ?? -1 : -1;
@@ -267,8 +272,12 @@ namespace NewBeginnings
                 {
                     int id;
                     do id = random.Next(1, int.MaxValue); while (!used.Add(id));
-                    var crate = new Cargo { Data = new SavePrefabData(Vector3.zero, Quaternion.identity, carrierIndex, true, false,
-                        carrier.GetComponent<ShipItem>().health, 0f, -1, 0, -1, 0, 0, id) };
+                    var crate = new Cargo
+                    {
+                        Prefab = carrier,
+                        Data = new SavePrefabData(Vector3.zero, Quaternion.identity, carrierIndex, true, false,
+                            carrier.GetComponent<ShipItem>().health, 0f, -1, 0, -1, 0, 0, id)
+                    };
                     crates.Add(crate);
                     foreach (var item in loose.Skip(index).Take(capacity)) item.Data.crateId = id;
                 }
@@ -276,9 +285,9 @@ namespace NewBeginnings
             var rumCount = 0;
             if (fillWithRum)
             {
-                var rum = Template(StartLoadout.RumBarrelKey, out _);
-                var free = Math.Min(MaximumRumBarrels, survey.Slots.Count - cargo.Count - crates.Count);
-                for (; rum != null && rumCount < free; rumCount++) cargo.Add(new Cargo { Data = Copy(rum), Rum = true });
+                var rum = Template(StartLoadout.RumBarrelKey, out _, out var rumPrefab);
+                var free = Math.Min(MaximumRumBarrels, Math.Max(0, survey.Slots.Count - cargo.Count - crates.Count));
+                for (; rum != null && rumCount < free; rumCount++) cargo.Add(new Cargo { Data = Copy(rum), Prefab = rumPrefab, Rum = true });
             }
             // The lowest places go first: rum and water mixed together for a
             // drunken hold, then barrels and other large items, then crates.
@@ -287,21 +296,85 @@ namespace NewBeginnings
                 .OrderBy(item => shuffle.Next())
                 .Concat(cargo.Where(item => !(item.Rum || fillWithRum && item.Data.prefabIndex == WaterBarrelIndex)))
                 .Concat(crates).ToList();
-            var rotation = selected.Saveable.transform.rotation;
-            if (order.Count > places.Count)
-                Plugin.Instance?.Warn($"The boat has room for {places.Count} stacked items; {order.Count - places.Count} were left out.");
-            // Crates go last, so a crate left out takes its contents with it.
-            var placed = order.Take(places.Count).ToList();
-            for (var index = 0; index < placed.Count; index++)
-                Add(items, selected, placed[index].Data, places[index], rotation);
+
+            var boatRot = selected.Saveable.transform.rotation;
+            var placed = new List<Cargo>();
+            if (survey.Space != null && survey.Space.Cells.Count > 0)
+            {
+                var specs = new List<BoatCargoItemSpec>(order.Count);
+                var prefabBounds = new Bounds[order.Count];
+                for (var i = 0; i < order.Count; i++)
+                {
+                    var shipItem = order[i].Prefab != null ? order[i].Prefab.GetComponent<ShipItem>() : null;
+                    if (shipItem == null || !StarterCargoGeometry.TryBounds(shipItem, Quaternion.identity, out var b))
+                        b = new Bounds(shipItem != null ? shipItem.transform.position : Vector3.zero, new Vector3(0.55f, 0.55f, 0.55f));
+                    prefabBounds[i] = b;
+                    var isCrate = shipItem is ShipItemCrate;
+                    var isBarrel = order[i].Rum || order[i].Data.prefabIndex == WaterBarrelIndex ||
+                        (order[i].Prefab != null && order[i].Prefab.name.IndexOf("barrel", StringComparison.OrdinalIgnoreCase) >= 0);
+                    specs.Add(new BoatCargoItemSpec
+                    {
+                        Index = i,
+                        Width = Mathf.Max(0.20f, b.size.x),
+                        Height = Mathf.Max(0.15f, b.size.y),
+                        Depth = Mathf.Max(0.20f, b.size.z),
+                        StackableBase = (isCrate && shipItem != null && StarterCargoGeometry.IsUprightBox(shipItem, Quaternion.identity)) || isBarrel,
+                        CanStackOnCrate = isCrate || isBarrel || (shipItem != null && !shipItem.big),
+                        AllowQuarterTurn = true,
+                        Priority = isBarrel ? 0 : isCrate ? 2 : 1
+                    });
+                }
+                var planner = new BoatCargoPlanner(survey.Space.Cells);
+                var plan = planner.Plan(specs, bounds => BoatCargoPlacement.IsStructureClear(survey.Space, bounds), survey.Player, 0.85f);
+                foreach (var slot in plan.Placed)
+                {
+                    var entry = order[slot.ItemIndex];
+                    var shipItem = entry.Prefab != null ? entry.Prefab.GetComponent<ShipItem>() : null;
+                    var b = prefabBounds[slot.ItemIndex];
+                    var pivotRef = shipItem != null ? shipItem.transform.position : Vector3.zero;
+                    var yawRot = Quaternion.Euler(0f, slot.YawDegrees, 0f);
+                    var pivotOffset = yawRot * new Vector3(b.center.x - pivotRef.x, b.min.y - pivotRef.y, b.center.z - pivotRef.z);
+                    Add(items, selected, entry.Data, slot.LocalBottomCenter - pivotOffset, boatRot * yawRot);
+                    placed.Add(entry);
+                }
+                if (plan.Overflow.Count > 0)
+                {
+                    if (dropOverflowInWater)
+                    {
+                        for (var k = 0; k < plan.Overflow.Count; k++)
+                        {
+                            var entry = order[plan.Overflow[k]];
+                            var angle = (k % 14) * (Mathf.PI * 2f / 14f) + (k / 14) * 0.30f;
+                            var radius = 4.2f + (k / 14) * 1.3f;
+                            var waterLocal = new Vector3(Mathf.Cos(angle) * radius, 0.5f, Mathf.Sin(angle) * radius);
+                            Add(items, selected, entry.Data, waterLocal, boatRot);
+                            placed.Add(entry);
+                        }
+                        Plugin.Instance?.Report($"At-sea overflow: {plan.Overflow.Count} items dropped into the water around the boat.");
+                    }
+                    else
+                    {
+                        Plugin.Instance?.Warn($"The boat had room for {placed.Count} items; {plan.Overflow.Count} were left out.");
+                    }
+                }
+            }
+            else if (order.Count > 0)
+            {
+                var fallback = survey.Player + Vector3.up * FirstLayerHeight + Vector3.forward;
+                Add(items, selected, order[0].Data, fallback, boatRot);
+                placed.Add(order[0]);
+                if (order.Count > 1)
+                    Plugin.Instance?.Warn($"The boat has room for 1 item; {order.Count - 1} were left out.");
+            }
+
             // Packed items load at their crate and are put inside it natively.
             foreach (var item in loose.Where(item => item.Data.crateId != 0))
             {
                 var crate = placed.FirstOrDefault(entry => entry.Data.instanceId == item.Data.crateId);
-                if (crate != null) Add(items, selected, item.Data, crate.Data.position, rotation);
+                if (crate != null) Add(items, selected, item.Data, crate.Data.position, boatRot);
             }
             items.SetItemsLoaded(false);
-            Plugin.Instance?.Report($"At-sea cargo: {placed.Count} items and crates ({loose.Count(item => item.Data.crateId != 0)} packed in {crates.Count} crates, {rumCount} rum barrels) on {survey.Slots.Count} floor points.");
+            Plugin.Instance?.Report($"At-sea cargo: {placed.Count} items and crates ({loose.Count(item => item.Data.crateId != 0)} packed in {crates.Count} crates, {rumCount} rum barrels) on {survey.Space?.Cells.Count ?? 0} deck cells.");
         }
 
         private const int WaterBarrelIndex = 10;
@@ -331,15 +404,16 @@ namespace NewBeginnings
             };
         }
 
-        private static SavePrefabData Template(string key, out bool packable)
+        private static SavePrefabData Template(string key, out bool packable, out GameObject prefab)
         {
             packable = false;
+            prefab = null;
             if (key == AdditionalEquipment.WallHooksKey)
             {
                 Plugin.Instance?.Warn("A box of wall hooks cannot be stowed at sea; it was left out.");
                 return null;
             }
-            var prefab = AdditionalEquipment.ResolveKey(key, out var entry);
+            prefab = AdditionalEquipment.ResolveKey(key, out var entry);
             var item = prefab != null ? prefab.GetComponent<ShipItem>() : null;
             var saveable = prefab != null ? prefab.GetComponent<SaveablePrefab>() : null;
             if (item == null || saveable == null)

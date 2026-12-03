@@ -29,6 +29,14 @@ namespace NewBeginnings
             public Quaternion Rotation;
         }
 
+        private sealed class BoatMove
+        {
+            public ShipItem Item;
+            public ItemRigidbody Body;
+            public Vector3 LocalPosition;
+            public Quaternion LocalRotation;
+        }
+
         private sealed class GroundSlot
         {
             public Vector3 Point;
@@ -798,6 +806,16 @@ namespace NewBeginnings
                     reason = "the native physics body is unavailable for " + AuthoredName(item);
                     return false;
                 }
+            BoatCargoPlacement.BoatSpace boatSpace = null;
+            List<BoatMove> boatMoves = null;
+            if (selected.ItemsOnBoat)
+            {
+                items = PlanBoatMoves(selected, items, out boatSpace, out boatMoves);
+                if (items.Length == 0 && boatMoves != null && boatMoves.Count > 0)
+                {
+                    return CommitBoatOnly(boatSpace, boatMoves, out reason);
+                }
+            }
             var barrel = items.FirstOrDefault(item => AuthoredNameContains(item, "barrel"));
             // Another mod can replace the region's starter set. Use its first
             // native item as the layout anchor when there is no water barrel.
@@ -970,6 +988,8 @@ namespace NewBeginnings
                 // Keep observing native additions while ground/layout is still
                 // unresolved; freeze only when the complete plan begins moving.
                 rosterFinalized = true;
+                if (boatMoves != null && boatMoves.Count > 0 && boatSpace != null)
+                    ApplyBoatMoves(boatSpace, boatMoves);
                 foreach (var move in moves)
                 {
                     if (move.Item.currentActualBoat != null)
@@ -1005,10 +1025,12 @@ namespace NewBeginnings
                 }
                 Physics.SyncTransforms();
                 AdditionalEquipment.MovePacked(ResetPackedDistance);
-                Plugin.Instance?.DebugLog($"Dockside supply layout: {AuthoredName(anchor)} at {anchorGround}, " +
+                var aboardCount = boatMoves?.Count ?? 0;
+                Plugin.Instance?.DebugLog($"Starter supply layout: {aboardCount} aboard, {moves.Count} ashore" +
+                    $" (anchor {AuthoredName(anchor)} at {anchorGround}, " +
                     (foodSupport == null ? "no food support" :
                         $"food support {AuthoredName(foodSupport)} at {foodGround}") +
-                    $", {moves.Count} registered items placed on ground from region {selected.Region}.");
+                    $", region {selected.Region}).");
                 return true;
             }
             catch (Exception exception)
@@ -1016,6 +1038,127 @@ namespace NewBeginnings
                 Plugin.Instance?.Error("Dockside starter supply placement failed.", exception);
                 reason = exception.Message;
                 return false;
+            }
+        }
+
+        private static ShipItem[] PlanBoatMoves(
+            ResolvedStart selected,
+            ShipItem[] items,
+            out BoatCargoPlacement.BoatSpace boatSpace,
+            out List<BoatMove> boatMoves)
+        {
+            boatSpace = null;
+            boatMoves = new List<BoatMove>();
+            if (!BoatCargoPlacement.TryScan(selected, out boatSpace) || boatSpace.Cells.Count == 0)
+            {
+                Plugin.Instance?.DebugLog("On-boat cargo scan found no walkable deck cells; falling back to dockside placement.");
+                return items;
+            }
+
+            var specs = new List<BoatCargoItemSpec>(items.Length);
+            var baseRotations = new Quaternion[items.Length];
+            var baseBounds = new Bounds[items.Length];
+            for (var i = 0; i < items.Length; i++)
+            {
+                var item = items[i];
+                var baseRot = BoatLocalBaseRotation(item);
+                baseRotations[i] = baseRot;
+                if (!StarterCargoGeometry.TryBounds(item, baseRot, out var bounds))
+                    bounds = new Bounds(item.transform.position, new Vector3(0.45f, 0.45f, 0.45f));
+                baseBounds[i] = bounds;
+
+                var isCrate = item is ShipItemCrate;
+                var isBarrel = AuthoredNameContains(item, "barrel");
+                var isTable = !AdditionalEquipment.IsAdditional(item) && AuthoredNameContains(item, "table");
+                var stackableBase = (isCrate && StarterCargoGeometry.IsUprightBox(item, baseRot)) || isBarrel || isTable;
+                var canStackOnCrate = isCrate || isBarrel || (!item.big && !IsNativeOar(item));
+                var priority = isBarrel ? 0 : stackableBase ? 1 : item.big ? 2 : 3;
+                specs.Add(new BoatCargoItemSpec
+                {
+                    Index = i,
+                    Width = Mathf.Max(0.15f, bounds.size.x),
+                    Height = Mathf.Max(0.10f, bounds.size.y),
+                    Depth = Mathf.Max(0.15f, bounds.size.z),
+                    StackableBase = stackableBase,
+                    CanStackOnCrate = canStackOnCrate,
+                    AllowQuarterTurn = !IsNativeCup(item),
+                    Priority = priority
+                });
+            }
+
+            var space = boatSpace;
+            var planner = new BoatCargoPlanner(space.Cells);
+            var plan = planner.Plan(specs, bounds => BoatCargoPlacement.IsStructureClear(space, bounds));
+            foreach (var slot in plan.Placed)
+            {
+                var item = items[slot.ItemIndex];
+                var yawRot = Quaternion.Euler(0f, slot.YawDegrees, 0f);
+                var localRot = yawRot * baseRotations[slot.ItemIndex];
+                var b = baseBounds[slot.ItemIndex];
+                var pivotOffset = yawRot * new Vector3(
+                    b.center.x - item.transform.position.x,
+                    b.min.y - item.transform.position.y,
+                    b.center.z - item.transform.position.z);
+                boatMoves.Add(new BoatMove
+                {
+                    Item = item,
+                    Body = item.GetItemRigidbody(),
+                    LocalPosition = slot.LocalBottomCenter - pivotOffset,
+                    LocalRotation = localRot
+                });
+            }
+
+            if (plan.Overflow.Count > 0)
+            {
+                Plugin.Instance?.Report($"On-boat starter supplies: {boatMoves.Count} items stowed aboard; {plan.Overflow.Count} overflow items placed ashore around you.");
+            }
+            return plan.Overflow.Select(index => items[index]).ToArray();
+        }
+
+        private static Quaternion BoatLocalBaseRotation(ShipItem item)
+        {
+            if (item is ShipItemCrate)
+            {
+                if (StarterCargoGeometry.IsUprightBox(item, Quaternion.identity)) return Quaternion.identity;
+                var flipped = Quaternion.Euler(180f, 0f, 0f);
+                if (StarterCargoGeometry.IsUprightBox(item, flipped)) return flipped;
+            }
+            return Quaternion.identity;
+        }
+
+        private static bool CommitBoatOnly(BoatCargoPlacement.BoatSpace boatSpace, List<BoatMove> boatMoves, out string reason)
+        {
+            reason = null;
+            try
+            {
+                if (BodyOutOfRangeField == null || BodyDestroyFramesField == null || BodyDistanceTimerField == null)
+                {
+                    reason = "required native physics fields are unavailable";
+                    return false;
+                }
+                rosterFinalized = true;
+                ApplyBoatMoves(boatSpace, boatMoves);
+                Physics.SyncTransforms();
+                AdditionalEquipment.MovePacked(ResetPackedDistance);
+                Plugin.Instance?.DebugLog($"On-boat starter supplies: {boatMoves.Count} registered items placed aboard.");
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Plugin.Instance?.Error("On-boat starter supply placement failed.", exception);
+                reason = exception.Message;
+                return false;
+            }
+        }
+
+        private static void ApplyBoatMoves(BoatCargoPlacement.BoatSpace boatSpace, List<BoatMove> boatMoves)
+        {
+            foreach (var move in boatMoves)
+            {
+                BoatCargoPlacement.TryEmbarkAndPosition(boatSpace, move.Item, move.Body, move.LocalPosition, move.LocalRotation);
+                BodyOutOfRangeField.SetValue(move.Body, false);
+                BodyDestroyFramesField.SetValue(move.Body, 0);
+                BodyDistanceTimerField.SetValue(move.Body, 0f);
             }
         }
 

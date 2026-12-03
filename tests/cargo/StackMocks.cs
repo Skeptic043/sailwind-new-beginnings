@@ -47,6 +47,43 @@ namespace NewBeginnings
         public GameObject StarterSet = new();
         public Transform ShoreFrame = new GameObject().transform;
         public int Region;
+        internal bool ItemsOnBoat;
+    }
+
+    internal static class BoatCargoPlacement
+    {
+        internal sealed class BoatSpace
+        {
+            internal List<BoatDeckCell> Cells = new();
+        }
+        internal static bool TryScan(ResolvedStart selected, out BoatSpace space) { space = null; return false; }
+        internal static bool IsStructureClear(BoatSpace space, Bounds bounds) => true;
+        internal static bool TryEmbarkAndPosition(BoatSpace space, ShipItem item, ItemRigidbody body, Vector3 pos, Quaternion rot) => true;
+    }
+
+    internal sealed class BoatDeckCell { }
+    internal sealed class BoatCargoItemSpec
+    {
+        internal int Index;
+        internal float Width, Height, Depth;
+        internal bool StackableBase, CanStackOnCrate, AllowQuarterTurn;
+        internal int Priority;
+    }
+    internal sealed class BoatCargoSlot
+    {
+        internal int ItemIndex;
+        internal Vector3 LocalBottomCenter;
+        internal float YawDegrees;
+    }
+    internal sealed class BoatCargoPlacementResult
+    {
+        internal List<BoatCargoSlot> Placed = new();
+        internal List<int> Overflow = new();
+    }
+    internal sealed class BoatCargoPlanner
+    {
+        internal BoatCargoPlanner(IEnumerable<BoatDeckCell> cells) { }
+        internal BoatCargoPlacementResult Plan(IList<BoatCargoItemSpec> items, Func<Bounds, bool> clear = null) => new();
     }
 
     internal class Plugin

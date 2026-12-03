@@ -14,13 +14,15 @@ src='''// Production scheduling and identity predicates extracted verbatim.
 using System;using System.Linq;using System.Collections.Generic;
 namespace MenuRefreshBoundary {
 static class Time {internal static float realtimeSinceStartup;}
+static class Input {internal struct Vec2{internal float y;} internal static Vec2 mouseScrollDelta;}
+static class Mathf {internal static float Abs(float v)=>Math.Abs(v);}
 static class StartPorts {internal static int Revision;}
 sealed class Plugin {internal static Plugin Instance=new Plugin();internal event Action SettingsReloaded;internal event Action ProfileChanged;internal bool NativeMenu;internal MainStub MainSettings=new MainStub();internal sealed class MainStub{internal bool ReplaceNewGameMenu=true;}internal object Settings=new object(),Exclusions=new object();internal void DeactivateScenario(){}internal void ReloadConfigFile(){}internal void DebugLog(string s){}internal void Warn(string s){}internal void Error(string s,Exception e){}}
 sealed class GameObject {internal bool activeInHierarchy=true;}
 sealed class SelectionCatalog {internal List<int> Ports=new List<int>{1},Boats=new List<int>{1};internal List<string> Rejections=new List<string>();internal static int Calls;internal static bool Fail,Empty;internal static SelectionCatalog Discover(object o){Calls++;if(Fail)throw new Exception("fixture discovery failure");var c=new SelectionCatalog();if(Empty)c.Ports.Clear();return c;}}
 sealed class MenuUi {
-internal bool built=true;internal object settings=new object();internal object individualExclusions;internal bool? lastReplaceSetting;void OnProfileChanged(){}internal Func<object> overrides;internal SelectionCatalog catalog;internal bool catalogFaultLogged,catalogUnavailable;internal GameObject gameObject=new GameObject();internal bool editing,EditingAny;internal object confirm,back;internal Plugin reloadSource;internal float nextDiscoveryRefresh;internal int registrationRevision=-1;internal int displays;internal bool? replacing=true;bool UpdateReplacement()=>true;
-void HideNativeRegionChoice(){}void ApplyContinueState(){}void Hide(object o){}void RefreshEditor(){}void ShowCatalogUnavailable(string reason){catalog=null;catalogUnavailable=true;}void RefreshDisplay(){displays++;}void OnSettingsReloaded(){RefreshCatalog();}
+internal bool built=true;internal object settings=new object();internal object individualExclusions;internal bool? lastReplaceSetting;void OnProfileChanged(){}internal Func<object> overrides;internal SelectionCatalog catalog;internal bool catalogFaultLogged,catalogUnavailable;internal GameObject gameObject=new GameObject();internal bool editing,picking,EditingAny;internal object confirm,back;internal Plugin reloadSource;internal float nextDiscoveryRefresh;internal int registrationRevision=-1;internal int displays;internal bool? replacing=true;bool UpdateReplacement()=>true;
+void HideNativeRegionChoice(){}void ApplyContinueState(){}void Hide(object o){}void RefreshEditor(){}void ChangeEditorPage(int d){}void ChangeScenario(int d){}void ShowCatalogUnavailable(string reason){catalog=null;catalogUnavailable=true;}void RefreshDisplay(){displays++;}void OnSettingsReloaded(){RefreshCatalog();}
 internal void Open()=>OnEnable();internal void Tick()=>Update();
 '''
 src+='\n'.join(block(menu,m) for m in ['private void OnEnable()','private void Update()','internal void RefreshCatalog()'])

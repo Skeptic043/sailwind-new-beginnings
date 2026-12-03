@@ -311,6 +311,7 @@ namespace UnityEngine
 internal class ShipItem : UnityEngine.Component
 {
     public object currentActualBoat;
+    public bool big;
     public bool IsOar;
     public ItemRigidbody Body;
     public UnityEngine.Quaternion Planned { get => transform.rotation; set => transform.rotation = value; }

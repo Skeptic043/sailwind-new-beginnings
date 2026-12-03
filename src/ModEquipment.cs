@@ -15,9 +15,8 @@ namespace NewBeginnings
         // The inspected stable and beta native directories have 390 entries.
         // Recheck this boundary when Sailwind adds native prefabs. Registered
         // tools without detectable plugin provenance use a separate identity.
-        private const int NativeDirectoryLength = 390;
+        internal const int NativeDirectoryLength = 390;
         private const string NavigationProvider = "com.larsonlogistics.sailwind.navsuite";
-        private const string FurnitureProvider = "com.kemy.kemyfurniture";
         private const string RadioProvider = "local.sailwind.radio";
         // Title and variant pairs whose authored prefab name only restates the item.
         private static readonly string[][] RedundantVariants =
@@ -92,15 +91,11 @@ namespace NewBeginnings
             if (prefab == null) return null;
             if (!IsTemplate(prefab, index, out var item)) return Reject("not an unowned item template", out rejection);
             if (!HasVisibleMesh(prefab)) return Reject("no visible mesh", out rejection);
+            if (!ValidScale(prefab.transform.localScale)) return Reject("invalid scale", out rejection);
             if (ExcludedName(prefab.name) || ExcludedName(item.name)) return Reject("excluded by name", out rejection);
-            if (HasConsumableComponent(prefab)) return Reject("food, drink, container or cooking item", out rejection);
             var owners = Owners(prefab, providers).Distinct().ToArray();
-            if (owners.Any(provider => provider.Id == FurnitureProvider) || IsFurniture(prefab, providers))
-                return Reject("furniture", out rejection);
             var itemAssembly = item.GetType().Assembly;
             var modItemType = itemAssembly != typeof(ShipItem).Assembly;
-            var radioItem = owners.Length == 1 && owners[0].Id == RadioProvider;
-            if (modItemType && !EquipmentCategory(item, true)) return Reject("shop category " + item.category, out rejection);
             if (modItemType && (owners.Length != 1 || owners[0].Assembly != itemAssembly))
                 return Reject("item type not owned by exactly one plugin", out rejection);
             Provider owner = null;
@@ -117,27 +112,17 @@ namespace NewBeginnings
             }
             if (!knownEquipment)
             {
-                if (!EquipmentCategory(item, modItemType || radioItem)) return Reject("shop category " + item.category, out rejection);
                 if (owners.Length > 1) return Reject("more than one possible owner", out rejection);
                 owner = owners.Length == 1 ? owners[0] : Unattributed;
             }
-            if (owner == null || owner.Id == FurnitureProvider) return Reject("ambiguous known-equipment owner", out rejection);
-            // Exact Kemy tool references may use authored scale. The compass
-            // and inclinometer opt into native crate scale/withdrawal; the
-            // native-big binnacle stays loose. Sailwind Radio floor speakers and
-            // woofers also stay loose. Other mods keep the original gate.
-            var looseNavigation = knownEquipment && owner.Id == NavigationProvider &&
-                !modItemType && owners.Length <= 1 &&
-                (owners.Length == 0 || owners[0] == owner) && ValidScale(prefab.transform.localScale);
-            var looseRadio = radioItem && ValidScale(prefab.transform.localScale);
-            if (!AdditionalEquipment.CanPack(item, allowScaledPacking: false) && !looseNavigation && !looseRadio)
-                return Reject("too big or scaled to pack in a crate", out rejection);
-            var scaledPacking = looseNavigation && !item.big &&
+            if (owner == null) return Reject("ambiguous known-equipment owner", out rejection);
+            var scaledPacking = knownEquipment && owner.Id == NavigationProvider && !item.big &&
                 (MatchesField(owner.Assembly.GetType("KemyNavTools.PreloadDirectoryPatch", false), "compassPrefab", prefab) ||
                  MatchesField(owner.Assembly.GetType("KemyNavTools.PreloadDirectoryPatch", false), "inclinometerPrefab", prefab));
+            var isBig = item.big || !AdditionalEquipment.CanPack(item, allowScaledPacking: scaledPacking);
             var title = string.IsNullOrWhiteSpace(item.name) ? CanonicalName(prefab.name) : item.name;
             return new EquipmentEntry(index, prefab.name, item.GetType().FullName,
-                DisplayName(owner.Id, title, CanonicalName(prefab.name)), owner.Id, owner.Name, scaledPacking);
+                DisplayName(owner.Id, title, CanonicalName(prefab.name)), owner.Id, owner.Name, scaledPacking, isBig);
         }
 
         private static EquipmentEntry Reject(string reason, out string rejection)
@@ -146,12 +131,12 @@ namespace NewBeginnings
             return null;
         }
 
-        // Tools and supplies. A plugin's own item type may also be "other
-        // items": items it builds at runtime from a native scroll keep that
-        // scroll's category (the Realistic Skies fork's instruments).
-        private static bool EquipmentCategory(ShipItem item, bool modItemType) =>
-            item.category == TransactionCategory.toolsAndSupplies ||
-            modItemType && item.category == TransactionCategory.otherItems;
+        // Optional manual display-name overrides for mod prefabs with awkward authored names.
+        private static readonly Dictionary<string, string> ManualModNames =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "BearingCompass", "Bearing Compass" }
+            };
 
         // The authored variant name distinguishes same-name gauges, compasses
         // and telltales without exposing a mutable save index. Known mod items
@@ -159,17 +144,68 @@ namespace NewBeginnings
         private static string DisplayName(string providerId, string title, string variant)
         {
             if (providerId == NavigationProvider && variant == "BearingCompass") return "Bearing Compass";
-            if (providerId == RadioProvider && !string.IsNullOrWhiteSpace(title))
-                return title;
-            if (SameName(title, variant) ||
-                RedundantVariants.Any(pair => SameName(title, pair[0]) && SameName(variant, pair[1]))) return title;
-            return title + " (" + variant + ")";
+            if (!string.IsNullOrWhiteSpace(variant) && ManualModNames.TryGetValue(variant.Trim(), out var manual))
+                return manual;
+            var cleanTitle = CleanLabel(title);
+            var cleanVariant = CleanLabel(variant);
+            if (providerId == RadioProvider && !string.IsNullOrWhiteSpace(cleanTitle))
+                return Capitalize(cleanTitle);
+            if (string.IsNullOrWhiteSpace(cleanTitle))
+                return Capitalize(cleanVariant);
+            if (string.IsNullOrWhiteSpace(cleanVariant) || SameName(cleanTitle, cleanVariant) ||
+                RedundantVariants.Any(pair => SameName(cleanTitle, pair[0]) && SameName(cleanVariant, pair[1])))
+                return Capitalize(cleanTitle);
+
+            var normTitle = NormalizeForComparison(cleanTitle);
+            var normVariant = NormalizeForComparison(cleanVariant);
+            if (normVariant.Length > 0 && normTitle.Length > 0)
+            {
+                // Avoid redundant "Cast iron stove (tiny cast iron stove)" by
+                // keeping the more specific phrase directly.
+                if (normVariant.Contains(normTitle)) return Capitalize(cleanVariant);
+                if (normTitle.Contains(normVariant)) return Capitalize(cleanTitle);
+            }
+            return Capitalize(cleanTitle) + " (" + cleanVariant + ")";
         }
+
+        private static readonly string[] StrippedModTags =
+        {
+            "(sailwind farming)",
+            "(vittles)"
+        };
+
+        private static string CleanLabel(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return "";
+            var cleaned = value.Replace('_', ' ');
+            foreach (var tag in StrippedModTags)
+            {
+                var idx = cleaned.IndexOf(tag, StringComparison.OrdinalIgnoreCase);
+                while (idx >= 0)
+                {
+                    cleaned = cleaned.Remove(idx, tag.Length);
+                    idx = cleaned.IndexOf(tag, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            cleaned = cleaned.Trim();
+            while (cleaned.Contains("  ")) cleaned = cleaned.Replace("  ", " ");
+            return cleaned;
+        }
+
+        private static string Capitalize(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return "";
+            var trimmed = value.Trim();
+            return char.ToUpperInvariant(trimmed[0]) + trimmed.Substring(1);
+        }
+
+        private static string NormalizeForComparison(string value) =>
+            new string((value ?? "").Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
         private static bool SameName(string left, string right) =>
             string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
-        private static bool HasVisibleMesh(GameObject prefab)
+        internal static bool HasVisibleMesh(GameObject prefab)
         {
             // Native GoPointerButton creates a root Outline, whose render pass
             // dereferences every root material slot even without a root mesh.
@@ -204,27 +240,7 @@ namespace NewBeginnings
             return compact.Contains("weathervane");
         }
 
-        private static bool IsFurniture(GameObject prefab, Provider[] providers)
-        {
-            if (prefab.GetComponentsInChildren<MonoBehaviour>(true).Any(component => component != null &&
-                (component.GetType().Namespace ?? "").StartsWith("KemyFurniture", StringComparison.Ordinal))) return true;
-            foreach (var provider in providers.Where(value => value.Id == FurnitureProvider))
-            {
-                try
-                {
-                    // Furniture can use entirely native components. Its public
-                    // loaded-asset list still proves exact prefab membership.
-                    var type = provider.Assembly.GetType("KemyFurniture.FurniturePlugin", false);
-                    var property = type?.GetProperty("LoadedPrefabs", BindingFlags.Public | BindingFlags.Static);
-                    var prefabs = property?.GetValue(null, null) as GameObject[];
-                    if (prefabs != null && prefabs.Any(value => ReferenceEquals(value, prefab))) return true;
-                }
-                catch (Exception) { }
-            }
-            return false;
-        }
-
-        private static bool IsTemplate(GameObject prefab, int index, out ShipItem item)
+        internal static bool IsTemplate(GameObject prefab, int index, out ShipItem item)
         {
             item = null;
             // Registered templates only: an asset, or an object a mod keeps
@@ -238,19 +254,6 @@ namespace NewBeginnings
                 !item.sold && saveable != null && saveable.prefabIndex == index && saveable.instanceId == 0 &&
                 (CurrentCrate == null || (int)CurrentCrate.GetValue(saveable) == 0) &&
                 prefab.GetComponent<Rigidbody>() != null && prefab.GetComponent<Collider>() != null;
-        }
-
-        private static bool HasConsumableComponent(GameObject prefab)
-        {
-            return prefab.GetComponents<Component>().Any(component => component != null &&
-                (component is Good || component is ShipItemBottle || component is ShipItemFood ||
-                 component is ShipItemCrate || component.GetType().Name == "FoodState" ||
-                 component.GetType().Name == "ShipItemBed" || component.GetType().Name == "ShipItemStove" ||
-                 component.GetType().Name == "ShipItemLampHook" ||
-                 component.GetType().Name == "CookableFood" || component.GetType().Name == "ShipItemSoup" ||
-                 component.GetType().Name == "ShipItemKettle" || component.GetType().Name == "ShipItemTea" ||
-                 component.GetType().Name == "ShipItemTobacco" || component.GetType().Name == "ShipItemSalt" ||
-                 component.GetType().Name == "ShipItemElixir" || component.GetType().Name == "ShipItemRandomElixir"));
         }
 
         private static IEnumerable<Provider> Owners(GameObject prefab, Provider[] providers)

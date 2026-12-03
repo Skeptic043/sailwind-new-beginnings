@@ -662,6 +662,7 @@ namespace NewBeginnings
         internal PortChoice Port;
         internal BoatChoice Boat;
         internal bool UseShipyardBerth;
+        internal bool ItemsOnBoat = true;
     }
 
     internal class StartingOptionsSettings
@@ -718,7 +719,8 @@ namespace NewBeginnings
         internal sealed class DeckSurvey { internal UnityEngine.Vector3 Player; }
         internal static DeckSurvey SurveyDeck(ResolvedStart s) => null;
         internal static UnityEngine.Transform MakePlayerTarget(ResolvedStart s, UnityEngine.Vector3 player) => null;
-        internal static void Stow(ResolvedStart s, Dictionary<string, int> cargo, DeckSurvey deck, bool rum) { }
+        internal static void Stow(ResolvedStart s, Dictionary<string, int> cargo, DeckSurvey deck, bool rum, bool dropOverflowInWater = false) { }
+        internal static System.Collections.IEnumerator EnsurePlayerAboard(ResolvedStart s, DeckSurvey deck) { yield break; }
         internal static Port NearestRecoveryPort(UnityEngine.Vector3 position, IEnumerable<RecoveryPort> ports) => null;
         internal static Action Snapshot(ResolvedStart s) => () => { };
     }
@@ -793,6 +795,7 @@ namespace NewBeginnings
     internal class ResolvedStart
     {
         internal bool UseShipyardBerth;
+        internal bool ItemsOnBoat;
         internal RecoveryPort Recovery;
         internal NativeBerth.Plan NativeBerth;
         internal PurchasableBoat Boat;
@@ -929,6 +932,7 @@ namespace NewBeginnings
         internal UnityEngine.Vector3 LastShoreSeed;
 
         internal const string Id = "fixture";
+        internal object StartCoroutine(System.Collections.IEnumerator routine) => null;
         internal void Report(string text)
         {
         }

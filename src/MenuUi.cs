@@ -68,6 +68,7 @@ namespace NewBeginnings
         private MenuUiButton shipyardPortsOnly;
         private MenuUiButton noShipyardPorts;
         private MenuUiButton useShipyardBerth;
+        private MenuUiButton itemsOnBoat;
         private MenuUiButton secretIslands;
         private MenuUiButton includeModPorts;
         private MenuUiButton randomBoat;
@@ -319,6 +320,13 @@ namespace NewBeginnings
             if (registrationRevision != StartPorts.Revision || Time.realtimeSinceStartup >= nextDiscoveryRefresh)
             {
                 RefreshCatalog();
+            }
+            var scroll = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(scroll) > .01f)
+            {
+                var step = scroll < 0f ? 1 : -1;
+                if (editing) ChangeEditorPage(step);
+                else if (picking) ChangeScenario(step);
             }
             HideNativeRegionChoice();
             ApplyContinueState();
@@ -603,6 +611,9 @@ namespace NewBeginnings
 
         internal void BuildSpawnOptions(Transform page)
         {
+            itemsOnBoat = MakeButton(page, "Items on boat", 0f, .21f,
+                2.40f, .42f, () => { settings.ItemsOnBoat = !settings.ItemsOnBoat; Changed(); }, textScale: .011f);
+            itemsOnBoat.description = "Place starter supplies and chosen equipment directly aboard the starting boat (hold first, then deck). Overflow items are placed ashore around you.";
             portExclusions = MakeButton(page, "Island exclusions", -.90f, -.05f,
                 1.55f, .44f, () => OpenEditor(false), textScale: .011f);
             boatExclusions = MakeButton(page, "Boat exclusions", .90f, -.05f,
@@ -1174,13 +1185,18 @@ namespace NewBeginnings
             SetButtonVisible(portPrevious, !EditingAny);
             SetButtonVisible(portNext, !EditingAny);
             var showSpawnOptions = startingOptions != null && startingOptions.SpawnTabOpen && !editing;
+            var atSeaScenario = Plugin.Instance?.ActiveScenario?.AtSea == true;
+            SetButtonVisible(itemsOnBoat, showSpawnOptions);
+            SetEnabled(itemsOnBoat, !atSeaScenario);
+            SetButtonText(itemsOnBoat, ((atSeaScenario || settings.ItemsOnBoat) ? "[x] " : "[ ] ") + "Spawn items on boat");
             SetButtonVisible(shipyardPortsOnly, showSpawnOptions);
-            SetEnabled(shipyardPortsOnly, true);
+            SetEnabled(shipyardPortsOnly, !atSeaScenario);
             SetButtonText(shipyardPortsOnly, (settings.ShipyardPortsOnly ? "[x] " : "[ ] ") + "Shipyard ports only");
             SetButtonVisible(noShipyardPorts, showSpawnOptions);
+            SetEnabled(noShipyardPorts, !atSeaScenario);
             SetButtonText(noShipyardPorts, (settings.NoShipyardPorts ? "[x] " : "[ ] ") + "No shipyard ports");
             SetButtonVisible(useShipyardBerth, showSpawnOptions);
-            SetEnabled(useShipyardBerth, true);
+            SetEnabled(useShipyardBerth, !atSeaScenario);
             SetButtonText(useShipyardBerth, (settings.UseShipyardBerth ? "[x] " : "[ ] ") + "Use shipyard berth");
             SetButtonVisible(secretIslands, showSpawnOptions);
             SetButtonText(secretIslands, (settings.SecretIslandsEnabled ? "[x] " :

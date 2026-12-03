@@ -210,6 +210,11 @@ internal static class Checks
         var path = NewPath("shipyard-berth");
         var p = Plugin.Start(path);
         Check(!p.Settings.UseShipyardBerth && !(bool)Get(p, "Selection", "UseShipyardBerth"), "shipyard berth must default off");
+        Check(p.Settings.ItemsOnBoat && (bool)Get(p, "Selection", "ItemsOnBoat"), "items on boat must default on");
+        Cm(p, "Selection", "ItemsOnBoat", false);
+        Check(!p.Settings.ItemsOnBoat, "CM items-on-boat toggle must apply live");
+        Cm(p, "Selection", "ItemsOnBoat", true);
+        Check(p.Settings.ItemsOnBoat, "CM items-on-boat restore must apply live");
         Cm(p, "Selection", "UseShipyardBerth", true);
         Check(p.Settings.UseShipyardBerth && !p.Settings.RandomPort && !p.Settings.ShipyardPortsOnly, "CM berth toggle must apply independently of random and shipyard-only filters");
         Check(!p.Settings.NoShipyardPorts && !(bool)Get(p, "Selection", "NoShipyardPorts"), "no-shipyard filter must default off");

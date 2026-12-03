@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
@@ -110,27 +111,71 @@ namespace NewBeginnings
 
         private void Update()
         {
-            if (!dragging) return;
-            if (!Input.GetMouseButton(0) || !Application.isFocused)
+            if (dragging)
             {
-                dragging = false;
+                if (!Input.GetMouseButton(0) || !Application.isFocused)
+                {
+                    dragging = false;
+                    return;
+                }
+                if (dragCamera == null) { dragging = false; return; }
+                var visual = Button.transform.parent;
+                var ray = dragCamera.ScreenPointToRay(Input.mousePosition);
+                var plane = new Plane(visual.forward, visual.position);
+                if (plane.Raycast(ray, out var distance)) SetPoint(ray.GetPoint(distance));
                 return;
             }
-            if (dragCamera == null) { dragging = false; return; }
-            var visual = Button.transform.parent;
-            var ray = dragCamera.ScreenPointToRay(Input.mousePosition);
-            var plane = new Plane(visual.forward, visual.position);
-            if (plane.Raycast(ray, out var distance)) SetPoint(ray.GetPoint(distance));
+            if (!Application.isFocused || Button == null || Button.unclickable) return;
+            var scroll = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(scroll) <= .01f) return;
+            var cam = MouseButtonPointer.instance != null
+                ? UiCameraField?.GetValue(MouseButtonPointer.instance) as Camera : null;
+            var col = Button.GetComponent<Collider>();
+            if (cam != null && col != null && col.Raycast(cam.ScreenPointToRay(Input.mousePosition), out _, 100f))
+                Nudge(scroll > 0f ? 1 : -1);
         }
 
         private void OnDisable() { dragging = false; dragCamera = null; }
         private void OnDestroy() { if (markerMaterial != null) Destroy(markerMaterial); }
     }
 
+    internal enum EquipmentFilter
+    {
+        All,
+        Tools,
+        Supplies,
+        Furniture,
+        Cargo,
+        ModsSmall,
+        ModsLarge,
+        Selected
+    }
+
     internal sealed class StartingOptionsUi : MonoBehaviour
     {
         private static readonly string[] FactionNames = { "Al'Ankh", "Emerald Archipelago", "Aestrin" };
-        private const int EquipmentRows = 10;
+        private static readonly EquipmentFilter[] FilterOrder =
+        {
+            EquipmentFilter.All, EquipmentFilter.Tools, EquipmentFilter.Supplies,
+            EquipmentFilter.Furniture, EquipmentFilter.Cargo, EquipmentFilter.ModsSmall,
+            EquipmentFilter.ModsLarge, EquipmentFilter.Selected
+        };
+        private static readonly string[] FilterLabels =
+        {
+            "All", "Tools", "Food", "Decor", "Cargo", "Mod S", "Mod L", "Chosen"
+        };
+        private static readonly string[] FilterDescriptions =
+        {
+            "Show all available vanilla and mod items.",
+            "Navigation instruments, lanterns, maps, rods and tools.",
+            "Crated food and barrels first, then single food and drinks.",
+            "Furniture, stoves, beds, racks and decor.",
+            "Bulk trade cargo crates and barrels.",
+            "Small and inventory items added by mods.",
+            "Large items and furniture added by mods.",
+            "Items currently in your starting loadout."
+        };
+        private const int EquipmentRows = 8;
         private MenuUi owner;
         private StartingOptionsSettings draft;
         private GameObject contentRoot;
@@ -167,6 +212,9 @@ namespace NewBeginnings
         private readonly MenuUiButton[] equipmentMinus = new MenuUiButton[EquipmentRows];
         private readonly MenuUiButton[] equipmentPlus = new MenuUiButton[EquipmentRows];
         private MenuUiButton standardSupplies;
+        private readonly MenuUiButton[] filterButtons = new MenuUiButton[8];
+        private MenuUiButton searchField;
+        private MenuUiButton searchClear;
         private StartingOptionsSlider multiplier;
         private MenuUiButton previous;
         private MenuUiButton next;
@@ -177,7 +225,10 @@ namespace NewBeginnings
         private MenuUiButton spawnTab;
         private MenuUiButton modsTab;
         private EquipmentEntry[] equipment = new EquipmentEntry[0];
-        private int vanillaEquipmentCount;
+        private EquipmentEntry[] filteredEquipment = new EquipmentEntry[0];
+        private EquipmentFilter equipmentFilter = EquipmentFilter.All;
+        private string searchQuery = "";
+        private bool focusedSearch;
         private int page;
         private int tab;
         private int focusedCurrency = -1;
@@ -227,18 +278,20 @@ namespace NewBeginnings
             owner.MakeLabel(content, "Starting options title", "Starting Options", 0f, .96f, .016f);
             if (ModIntegrations.HasAny)
             {
-                moneyTab = Button(content, "Money tab", "Money", -1.62f, .75f, .70f, .47f, () => ShowTab(0));
-                reputationTab = Button(content, "Reputation tab", "Reputation", -.83f, .75f, .82f, .47f, () => ShowTab(1));
-                equipmentTab = Button(content, "Equipment tab", "Equipment", .02f, .75f, .82f, .47f, () => { showingRandom = false; ShowTab(2); });
-                spawnTab = Button(content, "Spawn tab", "Spawn", .84f, .75f, .74f, .47f, () => ShowTab(3));
-                modsTab = Button(content, "Mods tab", "Mods", 1.60f, .75f, .70f, .47f, () => ShowTab(4));
+                moneyTab = Button(content, "Money tab", "Money", -1.66f, .75f, .64f, .47f, () => ShowTab(0));
+                reputationTab = Button(content, "Reputation tab", "Reputation", -.93f, .75f, .76f, .47f, () => ShowTab(1));
+                equipmentTab = Button(content, "Items & Cargo tab", "Items & Cargo", -.02f, .75f, 1.00f, .47f, () => { showingRandom = false; ShowTab(2); });
+                MenuUi.ButtonText(equipmentTab).transform.localScale = Vector3.one * .0095f;
+                spawnTab = Button(content, "Spawn tab", "Spawn", .88f, .75f, .68f, .47f, () => ShowTab(3));
+                modsTab = Button(content, "Mods tab", "Mods", 1.60f, .75f, .64f, .47f, () => ShowTab(4));
             }
             else
             {
-                moneyTab = Button(content, "Money tab", "Money", -1.50f, .75f, .80f, .47f, () => ShowTab(0));
-                reputationTab = Button(content, "Reputation tab", "Reputation", -.50f, .75f, .94f, .47f, () => ShowTab(1));
-                equipmentTab = Button(content, "Equipment tab", "Equipment", .50f, .75f, .94f, .47f, () => { showingRandom = false; ShowTab(2); });
-                spawnTab = Button(content, "Spawn tab", "Spawn", 1.50f, .75f, .80f, .47f, () => ShowTab(3));
+                moneyTab = Button(content, "Money tab", "Money", -1.54f, .75f, .74f, .47f, () => ShowTab(0));
+                reputationTab = Button(content, "Reputation tab", "Reputation", -.62f, .75f, .88f, .47f, () => ShowTab(1));
+                equipmentTab = Button(content, "Items & Cargo tab", "Items & Cargo", .44f, .75f, 1.12f, .47f, () => { showingRandom = false; ShowTab(2); });
+                MenuUi.ButtonText(equipmentTab).transform.localScale = Vector3.one * .010f;
+                spawnTab = Button(content, "Spawn tab", "Spawn", 1.50f, .75f, .76f, .47f, () => ShowTab(3));
             }
             message = owner.MakeLabel(content, "Starting options message", "", 0f, -.78f, .009f);
             // On the random loadout page, Done returns to the equipment list.
@@ -305,30 +358,57 @@ namespace NewBeginnings
                 "Exclude or guarantee items in the equipment list.", 0f, -.61f, .009f);
 
             equipmentPage = Page("Additional Equipment");
-            standardSupplies = Button(equipmentPage.transform, "Standard starter supplies", "", -.74f, .34f, 1.42f, .32f, () =>
+            // Standard supplies and Random loadout flank the Done button at the bottom.
+            standardSupplies = Button(equipmentPage.transform, "Standard starter supplies", "", -1.24f, -1.17f, 1.48f, .44f, () =>
             {
                 if (draft.RandomLoadout) showingGuaranteed = !showingGuaranteed;
                 else draft.StandardSupplies = !draft.StandardSupplies;
                 RefreshEquipment();
             });
-            randomOpen = Button(equipmentPage.transform, "Random loadout settings", "", .74f, .34f, 1.42f, .32f,
+            randomOpen = Button(equipmentPage.transform, "Random loadout settings", "", 1.24f, -1.17f, 1.48f, .44f,
                 () => { showingRandom = true; ShowTab(2); });
             randomOpen.description = "Roll random equipment within a budget instead of choosing it.";
             standardSupplies.description = "Include the normal regional supplies, or start with only your chosen equipment.";
-            equipmentSummary = owner.MakeLabel(equipmentPage.transform, "Additional equipment count", "", 0f, .23f, .009f);
+            for (var i = 0; i < FilterOrder.Length; i++)
+            {
+                var filter = FilterOrder[i];
+                var col = i % 4;
+                var row = i / 4;
+                var x = -1.26f + col * .84f;
+                var y = .40f - row * .17f;
+                filterButtons[i] = Button(equipmentPage.transform, "Filter " + FilterLabels[i], FilterLabels[i],
+                    x, y, .78f, .26f, () =>
+                    {
+                        equipmentFilter = filter;
+                        page = 0;
+                        RefreshEquipment();
+                    });
+                filterButtons[i].description = FilterDescriptions[i];
+                MenuUi.ButtonText(filterButtons[i]).transform.localScale = Vector3.one * .0095f;
+            }
+            searchField = owner.MakeButton(equipmentPage.transform, "Equipment search", -.17f, .07f, 2.75f, .25f, FocusSearch);
+            searchField.description = "Click and type to filter items by name or mod.";
+            searchClear = Button(equipmentPage.transform, "Clear equipment search", "X", 1.41f, .07f, .30f, .25f, () =>
+            {
+                searchQuery = "";
+                page = 0;
+                RefreshEquipment();
+            });
+            searchClear.description = "Clear the search filter.";
+            equipmentSummary = owner.MakeLabel(equipmentPage.transform, "Additional equipment count", "", 0f, -.03f, .0085f);
             for (var i = 0; i < EquipmentRows; i++)
             {
                 var row = i;
                 var x = i % 2 == 0 ? -1.01f : 1.01f;
-                var y = .13f - .18f * (i / 2);
+                var y = -.13f - .18f * (i / 2);
                 equipmentRows[i] = owner.MakeLabel(equipmentPage.transform, "Equipment name " + i, "", x, y, .010f);
                 equipmentMinus[i] = Button(equipmentPage.transform, "Equipment decrease " + i, "-",
-                    x - .50f, y - .095f, .28f, .28f, () => BeginEquipmentRepeat(row, -1));
+                    x - .50f, y - .090f, .28f, .26f, () => BeginEquipmentRepeat(row, -1));
                 equipmentCounts[i] = owner.MakeButton(equipmentPage.transform, "Equipment quantity " + i,
-                    x, y - .095f, .62f, .28f, () => EquipmentQuantityClicked(row));
+                    x, y - .090f, .62f, .26f, () => EquipmentQuantityClicked(row));
                 equipmentCounts[i].description = "Enter a whole quantity. Zero removes this item from your loadout.";
                 equipmentPlus[i] = Button(equipmentPage.transform, "Equipment increase " + i, "+",
-                    x + .50f, y - .095f, .28f, .28f, () => BeginEquipmentRepeat(row, 1));
+                    x + .50f, y - .090f, .28f, .26f, () => BeginEquipmentRepeat(row, 1));
             }
             previous = Button(equipmentPage.transform, "Previous equipment page", "<", -1.45f, -.90f, .44f, .42f,
                 () => { page--; RefreshEquipment(); });
@@ -449,8 +529,11 @@ namespace NewBeginnings
             draft = Plugin.Instance.StartOptions.Copy();
             for (var i = 0; i < amounts.Length; i++)
                 amounts[i] = AmountText(draft.CurrencyOverrides[i]);
-            equipment = AdditionalEquipment.GetCatalog().OrderBy(entry => entry.IsModded).ToArray();
-            vanillaEquipmentCount = equipment.Count(entry => !entry.IsModded);
+            equipment = AdditionalEquipment.GetCatalog().OrderBy(entry => entry.IsModded)
+                .ThenBy(entry => entry.DisplayName, StringComparer.OrdinalIgnoreCase).ToArray();
+            equipmentFilter = EquipmentFilter.All;
+            searchQuery = "";
+            focusedSearch = false;
             IsOpen = true;
             page = 0;
             focusedCurrency = -1;
@@ -509,6 +592,7 @@ namespace NewBeginnings
         {
             focusedCurrency = -1;
             focusedEquipment = -1;
+            focusedSearch = false;
             equipmentRepeat.Stop();
             selectAll = false;
             if (IsOpen) Close(false);
@@ -561,7 +645,7 @@ namespace NewBeginnings
             if (draft == null || !draft.RandomLoadout || showingGuaranteed) { FocusEquipment(row); return; }
             var index = EquipmentPageStart + row;
             if (index < 0 || index >= EquipmentPageEnd) return;
-            var key = equipment[index].Key;
+            var key = filteredEquipment[index].Key;
             if (!draft.RandomExclusions.Remove(key)) draft.RandomExclusions.Add(key);
             RefreshEquipment();
         }
@@ -597,28 +681,106 @@ namespace NewBeginnings
             }
         }
 
-        private int VanillaPages => (vanillaEquipmentCount + EquipmentRows - 1) / EquipmentRows;
-        private int ModPages => (equipment.Length - vanillaEquipmentCount + EquipmentRows - 1) / EquipmentRows;
-        private int EquipmentPageCount => Math.Max(1, VanillaPages + ModPages);
-        private int EquipmentPageStart => page < VanillaPages ? page * EquipmentRows :
-            vanillaEquipmentCount + (page - VanillaPages) * EquipmentRows;
-        private int EquipmentPageEnd => Math.Min(EquipmentPageStart + EquipmentRows,
-            page < VanillaPages ? vanillaEquipmentCount : equipment.Length);
+        private int EquipmentPageCount => Math.Max(1, (filteredEquipment.Length + EquipmentRows - 1) / EquipmentRows);
+        private int EquipmentPageStart => page * EquipmentRows;
+        private int EquipmentPageEnd => Math.Min(EquipmentPageStart + EquipmentRows, filteredEquipment.Length);
+
+        internal static EquipmentEntry[] FilterEquipment(
+            EquipmentEntry[] catalog,
+            EquipmentFilter filter,
+            string search,
+            Dictionary<string, int> activeQuantities,
+            HashSet<string> randomExclusions,
+            bool excludeMode)
+        {
+            if (catalog == null || catalog.Length == 0) return Array.Empty<EquipmentEntry>();
+            var query = (search ?? "").Trim();
+            var result = new System.Collections.Generic.List<EquipmentEntry>(catalog.Length);
+            for (var i = 0; i < catalog.Length; i++)
+            {
+                var entry = catalog[i];
+                if (!MatchesFilter(entry, filter, activeQuantities, randomExclusions, excludeMode)) continue;
+                if (query.Length > 0 && !MatchesSearch(entry, query)) continue;
+                result.Add(entry);
+            }
+            if (filter == EquipmentFilter.Supplies)
+            {
+                // Show crated/barrelled food and drink first, then single items.
+                return result
+                    .OrderByDescending(e => e.IsCrateOrBarrel)
+                    .ThenBy(e => e.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+            return result.ToArray();
+        }
+
+        private static bool MatchesFilter(
+            EquipmentEntry entry,
+            EquipmentFilter filter,
+            Dictionary<string, int> activeQuantities,
+            HashSet<string> randomExclusions,
+            bool excludeMode)
+        {
+            switch (filter)
+            {
+                case EquipmentFilter.All: return true;
+                case EquipmentFilter.Tools: return !entry.IsModded && entry.Category == EquipmentCategory.Tools;
+                case EquipmentFilter.Supplies: return !entry.IsModded && entry.Category == EquipmentCategory.Supplies;
+                case EquipmentFilter.Furniture: return !entry.IsModded && entry.Category == EquipmentCategory.Furniture;
+                case EquipmentFilter.Cargo: return !entry.IsModded && entry.Category == EquipmentCategory.Cargo;
+                case EquipmentFilter.ModsSmall: return entry.IsModded && !entry.IsBig;
+                case EquipmentFilter.ModsLarge: return entry.IsModded && entry.IsBig;
+                case EquipmentFilter.Selected:
+                    if (excludeMode) return randomExclusions != null && randomExclusions.Contains(entry.Key);
+                    return activeQuantities != null && activeQuantities.TryGetValue(entry.Key, out var qty) && qty > 0;
+                default: return true;
+            }
+        }
+
+        private static bool MatchesSearch(EquipmentEntry entry, string query)
+        {
+            if (entry.DisplayName != null && entry.DisplayName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            if (!string.IsNullOrEmpty(entry.SourceName) && entry.SourceName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            return false;
+        }
 
         private void RefreshEquipment()
         {
-            var pages = EquipmentPageCount;
-            page = (page % pages + pages) % pages;
-            var modSection = page >= VanillaPages;
             var random = draft.RandomLoadout;
             var excludeMode = random && !showingGuaranteed;
             var quantities = ActiveQuantities;
-            equipmentSummary.text = (modSection ? "Mod items" : "Vanilla items") +
+            filteredEquipment = FilterEquipment(equipment, equipmentFilter, searchQuery, quantities, draft.RandomExclusions, excludeMode);
+            var pages = EquipmentPageCount;
+            page = (page % pages + pages) % pages;
+
+            for (var i = 0; i < filterButtons.Length; i++)
+            {
+                var filter = FilterOrder[i];
+                var label = filter == EquipmentFilter.Selected && excludeMode ? "Excl." : FilterLabels[i];
+                MenuUi.SetButtonText(filterButtons[i], label);
+                MenuUi.ButtonText(filterButtons[i]).transform.localScale = Vector3.one * .0095f;
+                MenuUi.SetEnabled(filterButtons[i], equipmentFilter != filter);
+            }
+
+            var searchDisplay = focusedSearch
+                ? "Search: " + (selectAll ? "[" + searchQuery + "]" : searchQuery) + "|"
+                : (searchQuery.Length == 0 ? "Search items..." : "Search: " + searchQuery);
+            MenuUi.SetButtonText(searchField, searchDisplay);
+            MenuUi.ButtonText(searchField).transform.localScale = Vector3.one * .0095f;
+            MenuUi.ButtonText(searchField).color = (!focusedSearch && searchQuery.Length == 0)
+                ? new Color(.30f, .23f, .19f, 1f) : new Color(.06f, .035f, .02f, 1f);
+            MenuUi.SetEnabled(searchClear, searchQuery.Length > 0);
+            MenuUi.ButtonText(searchClear).transform.localScale = Vector3.one * .0095f;
+
+            var filterName = FilterLabels[Array.IndexOf(FilterOrder, equipmentFilter)];
+            equipmentSummary.text = filterName + " (" + filteredEquipment.Length + ")" +
                 " - page " + (page + 1) + "/" + pages + " - " + (excludeMode
-                    ? "random loadout, " + draft.RandomExclusions.Count + " excluded"
+                    ? draft.RandomExclusions.Count + " excluded"
                     : EditingGuaranteed
-                    ? "random loadout, " + draft.RandomGuaranteedTotal + " guaranteed"
-                    : draft.EquipmentTotal + " chosen items");
+                    ? draft.RandomGuaranteedTotal + " guaranteed"
+                    : draft.EquipmentTotal + " chosen");
             var atSea = Plugin.Instance?.ActiveScenario?.AtSea == true;
             MenuUi.SetButtonText(standardSupplies, random
                 ? (showingGuaranteed ? "List: Guaranteed" : "List: Exclusions")
@@ -640,7 +802,7 @@ namespace NewBeginnings
                 equipmentMinus[row].transform.parent.gameObject.SetActive(visible);
                 equipmentPlus[row].transform.parent.gameObject.SetActive(visible);
                 if (index >= EquipmentPageEnd) continue;
-                var entry = equipment[index];
+                var entry = filteredEquipment[index];
                 quantities.TryGetValue(entry.Key, out var quantity);
                 equipmentRows[row].text = entry.DisplayName;
                 equipmentMinus[row].transform.parent.gameObject.SetActive(visible && !excludeMode);
@@ -716,7 +878,7 @@ namespace NewBeginnings
         {
             var index = EquipmentPageStart + row;
             if (index < 0 || index >= EquipmentPageEnd) return;
-            var key = equipment[index].Key;
+            var key = filteredEquipment[index].Key;
             var quantities = ActiveQuantities;
             quantities.TryGetValue(key, out var quantity);
             if (direction > 0 && quantity == int.MaxValue || direction < 0 && quantity == 0) return;
@@ -734,10 +896,19 @@ namespace NewBeginnings
             RefreshMoney();
         }
 
+        private void FocusSearch()
+        {
+            Blur();
+            focusedSearch = true;
+            selectAll = searchQuery.Length > 0;
+            RefreshEquipment();
+        }
+
         private void Blur()
         {
             focusedCurrency = -1;
             focusedEquipment = -1;
+            focusedSearch = false;
             equipmentRepeat.Stop();
             selectAll = false;
             if (draft != null) { RefreshMoney(); RefreshEquipment(); }
@@ -758,7 +929,7 @@ namespace NewBeginnings
             var index = EquipmentPageStart + row;
             if (index < 0 || index >= EquipmentPageEnd) return;
             focusedEquipment = row;
-            ActiveQuantities.TryGetValue(equipment[index].Key, out var quantity);
+            ActiveQuantities.TryGetValue(filteredEquipment[index].Key, out var quantity);
             equipmentInput = quantity.ToString(CultureInfo.InvariantCulture);
             selectAll = true;
             RefreshEquipment();
@@ -774,7 +945,7 @@ namespace NewBeginnings
         {
             if (!TryReadQuantity(value, out var quantity)) return;
             equipmentInput = value;
-            var key = equipment[EquipmentPageStart + focusedEquipment].Key;
+            var key = filteredEquipment[EquipmentPageStart + focusedEquipment].Key;
             var quantities = ActiveQuantities;
             if (quantity == 0) quantities.Remove(key);
             else quantities[key] = quantity;
@@ -800,9 +971,55 @@ namespace NewBeginnings
             if (equipmentRepeat.Active && (heldButton == null || heldButton.unclickable)) equipmentRepeat.Stop();
             if (equipmentRepeat.Tick(Time.realtimeSinceStartup, Input.GetMouseButton(0), Application.isFocused))
                 ChangeEquipment(repeatingRow, repeatingDirection);
+            if (tab == 2 && !showingRandom && EquipmentPageCount > 1)
+            {
+                var scroll = Input.mouseScrollDelta.y;
+                if (scroll < -.01f) { Blur(); page++; RefreshEquipment(); }
+                else if (scroll > .01f) { Blur(); page--; RefreshEquipment(); }
+            }
             if (Input.GetKeyDown(KeyCode.Escape))
             {
-                if (focusedCurrency >= 0 || focusedEquipment >= 0) Blur();
+                if (focusedCurrency >= 0 || focusedEquipment >= 0 || focusedSearch) Blur();
+                return;
+            }
+            if (focusedSearch && tab == 2 && !showingRandom)
+            {
+                if ((Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && Input.GetKeyDown(KeyCode.A))
+                    selectAll = true;
+                var query = searchQuery;
+                var changed = false;
+                foreach (var character in Input.inputString)
+                {
+                    if (character == '\n' || character == '\r')
+                    {
+                        Blur();
+                        return;
+                    }
+                    if (character == '\b')
+                    {
+                        query = selectAll || query.Length == 0 ? "" : query.Substring(0, query.Length - 1);
+                        selectAll = false;
+                        changed = true;
+                    }
+                    else if (!char.IsControl(character) && (selectAll ? 0 : query.Length) < 32)
+                    {
+                        query = (selectAll ? "" : query) + character;
+                        selectAll = false;
+                        changed = true;
+                    }
+                }
+                if (Input.GetKeyDown(KeyCode.Delete))
+                {
+                    query = "";
+                    selectAll = false;
+                    changed = true;
+                }
+                if (changed)
+                {
+                    searchQuery = query;
+                    page = 0;
+                    RefreshEquipment();
+                }
                 return;
             }
             var editingEquipment = focusedEquipment >= 0 && tab == 2;

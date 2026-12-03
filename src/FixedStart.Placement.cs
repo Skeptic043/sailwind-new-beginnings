@@ -417,6 +417,7 @@ namespace NewBeginnings
                 if (!TryResolve(pair.Port, pair.Boat.Index, pair.Boat.Size, out var selected, out var reason, pair.UseShipyardBerth, atSea))
                     return NoPlacement("The selected start could not be planned: " + reason);
                 selected.Scenario = scenario;
+                selected.ItemsOnBoat = atSea || pair.ItemsOnBoat;
                 if (atSea)
                 {
                     if (!AtSeaStart.TryPlan(selected, scenario.Place, out var seaPlan, out reason))
@@ -731,6 +732,7 @@ namespace NewBeginnings
                 TryStartupSetup("suppress shore supplies", () => StarterCargo.Arm(s));
                 restoreCargo = AtSeaStart.Snapshot(s);
                 TryStartupSetup("stow deck cargo", () => AtSeaStart.Stow(s, cargo, deck, s.Scenario?.FillWithRum == true));
+                TryStartupSetup("embark player on deck", () => Plugin.Instance?.StartCoroutine(AtSeaStart.EnsurePlayerAboard(s, deck)));
                 TryStartupSetup("schedule starter hull repair", () => StarterBoatRepair.Arm(menu, s));
                 TryStartupSetup("prepare the starter rig", () => LeopardStarterRig.Arm(menu, s));
                 ScenarioAlcohol.Arm(s.Scenario?.Alcohol ?? 0f);

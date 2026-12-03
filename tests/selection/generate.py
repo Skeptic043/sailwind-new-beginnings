@@ -85,7 +85,7 @@ internal bool MatchesKey(string saved) => !string.IsNullOrEmpty(saved) && (strin
 internal bool MatchesIdentity(string saved) => !string.IsNullOrEmpty(saved) && (string.Equals(IdentityName, saved, StringComparison.OrdinalIgnoreCase) || string.Equals(LegacySiteKey, saved, StringComparison.OrdinalIgnoreCase));
 }
 internal sealed class BoatChoice { internal string IdentityName, DisplayName, OriginGroup; internal int Index; internal BoatSize? Size; }
-internal sealed class StartPair { internal PortChoice Port; internal BoatChoice Boat; internal bool UseShipyardBerth; }
+internal sealed class StartPair { internal PortChoice Port; internal BoatChoice Boat; internal bool UseShipyardBerth; internal bool ItemsOnBoat = true; }
 // Native berth discovery is tested by the placement harness, not this selection boundary.
 internal static class ShipyardStart { internal static Func<PortChoice,bool> CanUse = port => false; internal static bool Available(PortChoice port) => CanUse(port); }
 internal static class FixedStart { internal static bool Active = true; internal static bool BlockStart; internal static bool TryGetStartBlock(out string reason){reason=BlockStart?"Starting blocked for fixture":null;return BlockStart;} internal static Func<PortChoice,BoatChoice,bool> Viable=(p,b)=>true; internal static bool IsPairViable(PortChoice p,BoatChoice b)=>Viable(p,b); }
@@ -94,7 +94,8 @@ internal static EquipmentEntry[] GetCatalog() => new EquipmentEntry[0];
 internal static bool TryValidateSelection(IEnumerable<string> keys,out string reason){reason=null;return true;}
 ''' + block(equipment, 'internal static void NormalizeSelection(') + '''
 }
-internal sealed class EquipmentEntry { internal bool IsModded; }
+internal sealed class EquipmentEntry { internal bool IsModded; internal string DisplayName = ""; }
+internal enum EquipmentFilter { All, Tools, Supplies, Furniture, Cargo, ModsSmall, ModsLarge, Selected }
 ''' + block(catalog, 'internal sealed class SelectionSettings') + '\n' + \
     block(catalog, 'internal sealed class SelectionOverrides') + '''
 // Doubles for the Unity panels: fields and Unity-only calls are stand-ins;

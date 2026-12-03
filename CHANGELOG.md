@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.8.0
+
+### New
+
+- `Spawn items on boat` option in the `Spawn` tab (on by default) to stow starter supplies and chosen items directly aboard the starting boat, filling holds first and placing any overflow ashore around you
+- Dynamic discovery of all valid vanilla and mod items in the renamed `Items & Cargo` menu (previously `Equipment`), including furniture, trade cargo and larger items
+- Category filter tabs (`All`, `Tools`, `Food`, `Decor`, `Cargo`, `Mod S`, `Mod L`, `Chosen`) and live search bar in `Items & Cargo`
+- Mouse scroll-wheel paging across menus and scroll-wheel support on sliders
+- `Good Luck` scenario in `Scenarios`: completely random open-ocean start more than 3 degrees from any land
+
+### Changed
+
+- Renamed `Equipment` to `Items & Cargo`
+- Moved the `Standard supplies` and `Random loadout` buttons in `Items & Cargo` beside `Done`
+- Cleaned up vanilla and mod item names in the list
+- At-sea starts now use the walk-collider deck and hold packer to place items and drop overflow items into the water around the boat
+
+### Fixed
+
+- At-sea starts on hulls like the Jong and [Sh'ba](https://github.com/TheOriginOfAllEvil/Shattered-Seas-Expansion/releases/tag/sb0.2.1) now embark the player directly on deck instead of dropping them into the water
+
 ## 1.7.4
 
 ### Fixed

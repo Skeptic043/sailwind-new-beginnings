@@ -326,6 +326,8 @@ public class ShipItemKettle : ShipItem
 
 public class ShipItemCrate : ShipItem
 {
+    public GameObject containedPrefab;
+    public GameObject GetContainedPrefab() => containedPrefab;
 }
 
 public class CrateInventory : Component

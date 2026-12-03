@@ -11,7 +11,7 @@ namespace NewBeginnings
         {
             bounds = default;
             if (item == null) return false;
-            var body = item.GetItemRigidbody();
+            var body = SafeItemRigidbody(item);
             var root = body != null && (body.GetComponent<BoxCollider>() != null ||
                 body.GetComponent<MeshCollider>() != null || body.GetComponent<CapsuleCollider>() != null)
                 ? body.transform : item.transform;
@@ -59,7 +59,7 @@ namespace NewBeginnings
 
         private static BoxCollider SimpleBox(ShipItem item)
         {
-            var body = item.GetItemRigidbody();
+            var body = SafeItemRigidbody(item);
             var root = body != null && body.GetComponent<BoxCollider>() != null ? body.transform : item.transform;
             var box = root.GetComponent<BoxCollider>();
             if (box == null || box.isTrigger) return null;
@@ -119,6 +119,13 @@ namespace NewBeginnings
                 else projected.Encapsulate(point);
             }
             Add(projected, ref result, ref found);
+        }
+
+        private static ItemRigidbody SafeItemRigidbody(ShipItem item)
+        {
+            if (item == null) return null;
+            try { return item.GetItemRigidbody(); }
+            catch (System.NullReferenceException) { return null; }
         }
 
         private static void Add(Bounds bounds, ref Bounds result, ref bool found)

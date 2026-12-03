@@ -74,7 +74,10 @@ class UiHarness
         MenuUiButton moneyTab = new(), reputationTab = new(), equipmentTab = new(), spawnTab = new(), randomTab = new(), modsTab = new();
         TextMesh message = new();
         EquipmentEntry[] equipment = new EquipmentEntry[0];
-        internal int vanillaEquipmentCount, page, focusedCurrency = -1, focusedEquipment = -1;
+        internal EquipmentFilter equipmentFilter = EquipmentFilter.All;
+        internal string searchQuery = "";
+        internal bool focusedSearch;
+        internal int page, focusedCurrency = -1, focusedEquipment = -1;
         internal bool selectAll;
         EquipmentButtonRepeat equipmentRepeat = new();
         void RefreshMoney()
@@ -156,7 +159,7 @@ class UiHarness
     TextMesh editorTitle = new(), editorSummary = new();
     MenuUiButton editorIslands = new(), editorBoats = new(), editorPrevious = new(), editorNext = new(), editorClear = new();
     MenuUiButton[] editorRows = Enumerable.Range(0, 4).Select(_ => new MenuUiButton()).ToArray();
-    MenuUiButton portPrevious = new(), portNext = new(), boatPrevious = new(), boatNext = new(), shipyardPortsOnly = new(), noShipyardPorts = new(), useShipyardBerth = new(), secretIslands = new(), includeModPorts = new(), randomPort = new(), randomBoat = new(), portExclusions = new(), boatExclusions = new();
+    MenuUiButton portPrevious = new(), portNext = new(), boatPrevious = new(), boatNext = new(), shipyardPortsOnly = new(), noShipyardPorts = new(), useShipyardBerth = new(), itemsOnBoat = new(), secretIslands = new(), includeModPorts = new(), randomPort = new(), randomBoat = new(), portExclusions = new(), boatExclusions = new();
     MenuUiButton[] portPools = Enumerable.Range(0, PoolOrder.Length).Select(_ => new MenuUiButton()).ToArray(), boatSizes = Enumerable.Range(0, 3).Select(_ => new MenuUiButton()).ToArray();
     static PortPool[] PoolOrder =
     {

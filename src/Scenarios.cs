@@ -7,8 +7,9 @@ using BepInEx.Configuration;
 namespace NewBeginnings
 {
     // Where a scenario puts the boat: at the chosen location as usual, or out
-    // at sea from that location's island, near land or far from it.
-    internal enum ScenarioPlace { Port, NearLand, FarAtSea }
+    // at sea from that location's island, near land, far from it, or anywhere
+    // in the open ocean more than 3 degrees from any land.
+    internal enum ScenarioPlace { Port, NearLand, FarAtSea, OpenOcean }
 
     // A scenario is a preset start. Its defaults seed the player's own copy of
     // the selection and starting options, which they customize and keep; the
@@ -126,6 +127,20 @@ namespace NewBeginnings
                     selection.BoatSizes.Add(BoatSize.Small);
                     options.StandardSupplies = false;
                     NoMoney(options);
+                }
+            },
+            new Scenario
+            {
+                Id = "good-luck", Name = "Good Luck",
+                Description = "Completely random spawn in the open ocean, more than 3 degrees from any land.",
+                Place = ScenarioPlace.OpenOcean, RegionalCompass = true,
+                Defaults = (selection, options) =>
+                {
+                    selection.RandomPort = true;
+                    selection.RandomBoat = true;
+                    options.StandardSupplies = false;
+                    options.EquipmentQuantities[StartLoadout.WaterBarrelKey] = 1;
+                    options.EquipmentQuantities[StartLoadout.SalmonKey] = 1;
                 }
             },
         };

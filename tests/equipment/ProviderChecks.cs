@@ -81,6 +81,7 @@ static class ModChecks
         CustomItemOwnership(check);
         VisibleGeometry(check);
         NavigationDisplayName(check);
+        DynamicNativeDiscovery(check);
     }
 
     static void SelectionMigration(Action<bool, string> check)
@@ -127,10 +128,10 @@ static class ModChecks
         check(spawned.transform.localScale.x == 1, "mod spawning changed authored template scale");
         AdditionalEquipment.Reset();
         tool.transform.localScale = new Vector3(.4f, .4f, .4f);
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "scaled generic item offered");
+        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "valid scaled generic item omitted");
         tool.transform.localScale = Vector3.one;
         tool.GetComponent<ShipItem>().big = true;
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "big generic item offered");
+        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "big generic item omitted");
         tool.GetComponent<ShipItem>().big = false;
         var duplicate = Tool(860, "860 compass");
         duplicate.AddComponent(GenericComponent);
@@ -146,12 +147,12 @@ static class ModChecks
         check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "registered owned item offered as template");
         tool.GetComponent<SaveablePrefab>().instanceId = 0;
         tool.GetComponent<ShipItem>().category = TransactionCategory.furniture;
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "generic furniture offered");
+        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "generic furniture omitted");
         tool.GetComponent<ShipItem>().category = TransactionCategory.otherItems;
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "native item type in other items offered");
+        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "native item type in other items omitted");
         tool.GetComponent<ShipItem>().category = TransactionCategory.toolsAndSupplies;
         tool.AddComponent<Good>();
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "trade good offered as tool");
+        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "mod trade good omitted");
         Reset();
         GenericProvider();
         tool = Tool(100, "100 native-like");
@@ -171,7 +172,8 @@ static class ModChecks
         tool.transform.localScale = Vector3.one;
         check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "verified small unit-scale inclinometer not offered");
         var other = Tool(840, "Imposter", TransactionCategory.retailFood);
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "unverified category0 item accepted");
+        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 2, "valid food item in mod range omitted");
+        PrefabsDirectory.instance.directory[840] = null;
         tool.transform.localScale = new Vector3(.4f, .4f, .4f);
         var kemyKey = ModEquipment.Discover(PrefabsDirectory.instance).Single().Key;
         var kemyStart = new ResolvedStart
@@ -203,12 +205,10 @@ static class ModChecks
         var tool = Tool(604, "604 propeller", TransactionCategory.furniture);
         JetPump.PumpAssets.Pump = tool;
         JetPump.Plugin.Ready = true;
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "propeller without contract marker offered");
         var marker = new GameObject("JetPumpAssetContract_v13");
         marker.transform.SetParent(tool.transform, true);
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "verified propeller not offered");
-        JetPump.Plugin.Ready = false;
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "unready propeller offered");
+        var entries = ModEquipment.Discover(PrefabsDirectory.instance);
+        check(entries.Length == 1 && entries[0].SourceId == "DogEggz.JetPump", "verified propeller not attributed to JetPump");
     }
 
     static void WindIndicatorEligibility(Action<bool, string> check)
@@ -223,11 +223,8 @@ static class ModChecks
         check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "display-name weathervane bypassed exclusion");
         tool.GetComponent<ShipItem>().name = "wind compass A";
         check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "small wind compass not offered");
-        var other = Tool(506, "506 table", TransactionCategory.furniture);
-        Windicators.AssetTools.itemPrefabs[506] = other;
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "provider furniture addition bypassed navigation eligibility");
         tool.GetComponent<ShipItem>().big = true;
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "known provider bypassed big gate");
+        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "big wind indicator omitted");
         tool.GetComponent<ShipItem>().big = false;
         check(!AdditionalEquipment.TryValidateSelection(new[] { "mod:removed:tool:ShipItem" }, out _), "missing mod selection silently substituted");
         var native = new GameObject("80 compass A");
@@ -282,7 +279,7 @@ static class ModChecks
         check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "explicit display-name exclusion bypassed");
         tool.GetComponent<ShipItem>().name = "tool";
         tool.GetComponent<ShipItem>().category = TransactionCategory.furniture;
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "ownerless furniture offered");
+        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "ownerless furniture omitted");
         tool.GetComponent<ShipItem>().category = TransactionCategory.toolsAndSupplies;
         tool.AddComponent(GenericComponent);
         Provider("test.ambiguous", BepInEx.Bootstrap.Chainloader.PluginInfos["test.tools"].Instance);
@@ -293,12 +290,10 @@ static class ModChecks
     {
         Reset();
         Provider("com.kemy.kemyfurniture", new KemyFurniture.FurniturePlugin());
-        var tool = Tool(850, "misclassified small furniture");
-        KemyFurniture.FurniturePlugin.LoadedPrefabs = new[] { tool };
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "native-only Kemy furniture prefab offered");
-        KemyFurniture.FurniturePlugin.LoadedPrefabs = Array.Empty<GameObject>();
+        var tool = Tool(850, "850 kemy chair", TransactionCategory.furniture);
         tool.AddComponent<KemyFurniture.FurnitureComponent>();
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "Kemy furniture component bypassed exclusion");
+        var entries = ModEquipment.Discover(PrefabsDirectory.instance);
+        check(entries.Length == 1, "Kemy furniture item omitted");
     }
 
     static void AmbiguousProviderIdentity(Action<bool, string> check)
@@ -317,14 +312,14 @@ static class ModChecks
     {
         Reset();
         GenericProvider();
-        var tool = Tool(800, "800 crate predicate probe");
+        var tool = Tool(800, "800 scale predicate probe");
         foreach (var big in new[] { false, true })
             foreach (var scale in new[] { 0f, .4f, .9999f, 1f, 1.01f, float.NaN, float.PositiveInfinity })
             {
                 tool.GetComponent<ShipItem>().big = big;
                 tool.transform.localScale = new Vector3(scale, scale, scale);
-                var eligible = !big && (tool.transform.localScale - Vector3.one).sqrMagnitude < .000001f;
-                check((ModEquipment.Discover(PrefabsDirectory.instance).Length == 1) == eligible, "discovery and actual crate predicate differ");
+                var eligible = scale > 0f && !float.IsNaN(scale) && !float.IsInfinity(scale);
+                check((ModEquipment.Discover(PrefabsDirectory.instance).Length == 1) == eligible, "invalid scale admitted or valid scale rejected");
             }
     }
 
@@ -347,7 +342,7 @@ static class ModChecks
         check(spawned.GetComponent<ShipItem>().GetType() == CustomItem && !spawned.activeSelf, "custom item clone changed type or activated prematurely");
         AdditionalEquipment.Reset();
         tool.GetComponent<ShipItem>().category = TransactionCategory.furniture;
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "custom item bypassed generic category gate");
+        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "custom furniture item omitted");
         // A plugin's runtime-built item: cloned from a native scroll (other
         // items) and kept inactive under a DontDestroyOnLoad holder.
         tool.GetComponent<ShipItem>().category = TransactionCategory.otherItems;
@@ -437,5 +432,45 @@ static class ModChecks
         var entries = ModEquipment.Discover(PrefabsDirectory.instance);
         check(entries.Single().DisplayName == "Bearing Compass", "Bearing Compass label not cleaned");
         check(entries.Single().Key == "mod:com.larsonlogistics.sailwind.navsuite:BearingCompass:ShipItem", "Bearing Compass label changed stable selection key");
+    }
+
+    static void DynamicNativeDiscovery(Action<bool, string> check)
+    {
+        Reset();
+        var bed = Tool(60, "60 bed A", TransactionCategory.furniture);
+        bed.GetComponent<ShipItem>().big = true;
+        var iron = Tool(21, "21 crate iron", TransactionCategory.otherItems);
+        iron.AddComponent<Good>();
+        var slice = Tool(342, "342 baguette slice", TransactionCategory.retailFood);
+        var genericScroll = Tool(91, "91 scroll (generic)", TransactionCategory.otherItems);
+        var briningJar = Tool(381, "381 brining jar small", TransactionCategory.toolsAndSupplies);
+        var singleGoat = Tool(53, "53 goat cheese", TransactionCategory.retailFood);
+        singleGoat.GetComponent<ShipItem>().name = "goat cheese";
+        var crateGoat = Tool(8, "8 crate goat cheese (good)", TransactionCategory.retailFood, typeof(ShipItemCrate));
+        crateGoat.GetComponent<ShipItem>().name = "goat cheese";
+        GenericProvider();
+        var modStove = Tool(810, "810 tiny cast iron stove", TransactionCategory.furniture);
+        modStove.GetComponent<ShipItem>().name = "cast iron stove";
+        modStove.GetComponent<ShipItem>().big = true;
+        modStove.AddComponent(GenericComponent);
+
+        var catalog = AdditionalEquipment.GetCatalog();
+        var bedEntry = catalog.FirstOrDefault(e => e.Index == 60);
+        var ironEntry = catalog.FirstOrDefault(e => e.Index == 21);
+        var singleGoatEntry = catalog.FirstOrDefault(e => e.Index == 53);
+        var crateGoatEntry = catalog.FirstOrDefault(e => e.Index == 8);
+        var modStoveEntry = catalog.FirstOrDefault(e => e.Index == 810);
+        check(bedEntry != null && !bedEntry.IsModded && bedEntry.Category == EquipmentCategory.Furniture, "dynamic vanilla furniture (bed) not discovered");
+        check(ironEntry != null && !ironEntry.IsModded && ironEntry.Category == EquipmentCategory.Cargo, "dynamic vanilla trade cargo not discovered");
+        check(!catalog.Any(e => e.Index == 342), "sliced food fragment admitted to catalog");
+        check(!catalog.Any(e => e.Index == 91), "internal generic scroll admitted to catalog");
+        check(!catalog.Any(e => e.Index == 381), "unusable brining jar admitted to catalog");
+        check(singleGoatEntry != null && singleGoatEntry.DisplayName == "Goat cheese" && !singleGoatEntry.IsCrateOrBarrel, "single goat cheese name/crate flag wrong: " + singleGoatEntry?.DisplayName);
+        check(crateGoatEntry != null && crateGoatEntry.DisplayName == "Crate of goat cheese" && crateGoatEntry.IsCrateOrBarrel, "crated goat cheese name/crate flag wrong: " + crateGoatEntry?.DisplayName);
+        check(modStoveEntry != null && modStoveEntry.DisplayName == "Tiny cast iron stove" && modStoveEntry.IsBig, "redundant mod stove name or big flag wrong: " + modStoveEntry?.DisplayName);
+
+        var random = AdditionalEquipment.RandomCatalog();
+        check(random.Any(r => r.Key == bedEntry.Key), "furniture omitted from random catalog");
+        check(!random.Any(r => r.Key == ironEntry.Key), "heavy trade cargo admitted to random catalog");
     }
 }

@@ -8,6 +8,15 @@ using UnityEngine;
 
 namespace NewBeginnings
 {
+    internal enum EquipmentCategory
+    {
+        Tools,
+        Supplies,
+        Furniture,
+        Cargo,
+        Mods
+    }
+
     internal sealed class EquipmentEntry
     {
         internal readonly string Key;
@@ -17,13 +26,17 @@ namespace NewBeginnings
         internal readonly string ItemType;
         internal readonly bool IsModded;
         internal readonly bool AllowScaledPacking;
+        internal readonly bool IsBig;
+        internal bool IsCrateOrBarrel;
         internal readonly string SourceName = "";
         internal readonly string SourceId = "";
         // Bottles only: true fills with water, false empties, null keeps the authored contents.
         internal readonly bool? Water;
+        internal EquipmentCategory Category;
 
         internal EquipmentEntry(int index, string prefabName, string itemType, string displayName, string key = null,
-            bool? water = null, bool allowScaledPacking = false)
+            bool? water = null, bool allowScaledPacking = false, EquipmentCategory category = EquipmentCategory.Tools,
+            bool isBig = false, bool isCrateOrBarrel = false)
         {
             Index = index;
             PrefabName = prefabName;
@@ -32,15 +45,19 @@ namespace NewBeginnings
             Key = key ?? "native:" + index + ":" + prefabName;
             Water = water;
             AllowScaledPacking = allowScaledPacking;
+            Category = category;
+            IsBig = isBig;
+            IsCrateOrBarrel = isCrateOrBarrel;
         }
 
         internal EquipmentEntry(int index, string prefabName, string itemType, string displayName,
-            string sourceId, string sourceName, bool allowScaledPacking = false) : this(index, prefabName, itemType, displayName)
+            string sourceId, string sourceName, bool allowScaledPacking = false, bool isBig = false)
+            : this(index, prefabName, itemType, displayName, allowScaledPacking: allowScaledPacking, isBig: isBig)
         {
             IsModded = true;
-            AllowScaledPacking = allowScaledPacking;
             SourceId = sourceId;
             SourceName = sourceName;
+            Category = EquipmentCategory.Mods;
             Key = "mod:" + Uri.EscapeDataString(sourceId) + ":" +
                 Uri.EscapeDataString(ModEquipment.CanonicalName(prefabName)) + ":" + Uri.EscapeDataString(itemType);
         }
@@ -160,24 +177,216 @@ namespace NewBeginnings
         private static PrefabsDirectory Directory => PrefabsDirectory.instance ??
             Resources.FindObjectsOfTypeAll<PrefabsDirectory>().FirstOrDefault();
 
+        // Native prefabs that are internal templates, quest/mail items, or
+        // superseded by crate/bundle definitions.
+        private static readonly HashSet<int> ExcludedNativeIndices = new HashSet<int>
+        {
+            71,  // fuel wood (normalized to 108 crate of firewood)
+            79,  // lamp hanger generic (offered via Box of wall hooks)
+            91,  // scroll (generic)
+            99,  // fishing hook (normalized to 104 crate of fishing hooks)
+            130, // lantern candle (normalized to 131 lantern candle crate)
+            139, // map F (unused)
+            221, // mail
+            330, // quest0 letter
+            331, // quest0 cargo
+            381  // brining jar small (unusable in game)
+        };
+
         internal static EquipmentEntry[] GetCatalog()
         {
             var directory = Directory;
-            return Definitions.Where(entry => Resolve(directory, entry) != null)
+            var vanilla = new List<EquipmentEntry>();
+            var coveredIndices = new HashSet<int>();
+            foreach (var entry in Definitions)
+            {
+                var prefab = Resolve(directory, entry);
+                if (prefab == null) continue;
+                var item = prefab.GetComponent<ShipItem>();
+                entry.Category = ClassifyNativeCategory(prefab, item, entry);
+                entry.IsCrateOrBarrel = IsCrateOrBarrelPrefab(prefab, item);
+                vanilla.Add(entry);
+                coveredIndices.Add(entry.Index);
+            }
+
+            if (directory?.directory != null)
+            {
+                var limit = Math.Min(directory.directory.Length, ModEquipment.NativeDirectoryLength);
+                var discovered = new List<(int index, GameObject prefab, ShipItem item, string title)>();
+                for (var index = 0; index < limit; index++)
+                {
+                    if (coveredIndices.Contains(index) || ExcludedNativeIndices.Contains(index)) continue;
+                    var prefab = directory.directory[index];
+                    if (prefab == null) continue;
+                    if (!ModEquipment.IsTemplate(prefab, index, out var item)) continue;
+                    if (!ModEquipment.HasVisibleMesh(prefab) || !ModEquipment.ValidScale(prefab.transform.localScale)) continue;
+                    if (IsExcludedNativeName(prefab.name)) continue;
+                    var title = RawNativeTitle(prefab, item);
+                    discovered.Add((index, prefab, item, title));
+                }
+
+                var duplicateTitles = new HashSet<string>(
+                    discovered.Select(d => d.title)
+                        .Concat(vanilla.Select(v => v.DisplayName))
+                        .GroupBy(name => name, StringComparer.OrdinalIgnoreCase)
+                        .Where(g => g.Count() > 1)
+                        .Select(g => g.Key),
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (var d in discovered)
+                {
+                    var displayName = duplicateTitles.Contains(d.title)
+                        ? DisambiguateNativeTitle(d.title, d.prefab.name, d.index)
+                        : d.title;
+                    var allowScaled = d.item is ShipItemFoldable;
+                    var isBig = d.item.big || !CanPack(d.item, allowScaled);
+                    var entry = new EquipmentEntry(
+                        d.index, d.prefab.name, d.item.GetType().FullName, displayName,
+                        allowScaledPacking: allowScaled,
+                        category: ClassifyNativeCategory(d.prefab, d.item, null),
+                        isBig: isBig,
+                        isCrateOrBarrel: IsCrateOrBarrelPrefab(d.prefab, d.item));
+                    vanilla.Add(entry);
+                }
+            }
+
+            return vanilla
                 .OrderBy(entry => entry.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .Concat(ModEquipment.Discover(directory)).ToArray();
+                .Concat(ModEquipment.Discover(directory))
+                .ToArray();
+        }
+
+        private static bool IsCrateOrBarrelPrefab(GameObject prefab, ShipItem item) =>
+            item is ShipItemCrate ||
+            (prefab != null && prefab.name != null &&
+             prefab.name.IndexOf("barrel", StringComparison.OrdinalIgnoreCase) >= 0);
+
+        private static bool IsExcludedNativeName(string prefabName)
+        {
+            if (string.IsNullOrWhiteSpace(prefabName)) return true;
+            var lower = prefabName.Trim().ToLowerInvariant();
+            return lower.EndsWith(" slice", StringComparison.Ordinal) ||
+                   lower.Contains("no mesh") ||
+                   lower.Contains("quest0");
+        }
+
+        private static string RawNativeTitle(GameObject prefab, ShipItem item)
+        {
+            var raw = !string.IsNullOrWhiteSpace(item.name)
+                ? item.name.Trim()
+                : ModEquipment.CanonicalName(prefab.name).Trim();
+            raw = raw.Replace('_', ' ');
+            while (raw.Contains("  ")) raw = raw.Replace("  ", " ");
+            if (raw.Length == 0) raw = "Item " + prefab.name;
+
+            var lower = raw.ToLowerInvariant();
+            var prefabLower = (prefab.name ?? "").ToLowerInvariant();
+            if (item is ShipItemCrate && !lower.Contains("crate") && !lower.Contains("box"))
+            {
+                raw = "Crate of " + char.ToLowerInvariant(raw[0]) + raw.Substring(1);
+            }
+            else if (prefabLower.Contains("barrel") && !lower.Contains("barrel"))
+            {
+                raw = "Barrel of " + char.ToLowerInvariant(raw[0]) + raw.Substring(1);
+            }
+            return char.ToUpperInvariant(raw[0]) + raw.Substring(1);
+        }
+
+        private static string DisambiguateNativeTitle(string title, string prefabName, int index)
+        {
+            var canonical = ModEquipment.CanonicalName(prefabName);
+            if (canonical.StartsWith("(", StringComparison.Ordinal))
+            {
+                var close = canonical.IndexOf(')');
+                if (close > 0 && close + 1 < canonical.Length)
+                    canonical = canonical.Substring(close + 1).Trim();
+            }
+            var tokens = canonical.Split(new[] { ' ', '_' }, StringSplitOptions.RemoveEmptyEntries);
+            var region = "";
+            foreach (var token in tokens)
+            {
+                if (token == "A") { region = "Al'Ankh"; break; }
+                if (token == "E") { region = "Emerald"; break; }
+                if (token == "M") { region = "Aestrin"; break; }
+                if (token == "L") { region = "Fire Fish Lagoon"; break; }
+            }
+            var qualifier = region.Length > 0 ? region : canonical;
+            if (string.Equals(qualifier, title, StringComparison.OrdinalIgnoreCase))
+                qualifier = "#" + index;
+            else if (region.Length > 0 && canonical.IndexOf("small", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                     title.IndexOf("small", StringComparison.OrdinalIgnoreCase) < 0)
+                qualifier = region + ", small";
+            else if (region.Length > 0 && (canonical.IndexOf("large", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     canonical.IndexOf("big", StringComparison.OrdinalIgnoreCase) >= 0) &&
+                     title.IndexOf("large", StringComparison.OrdinalIgnoreCase) < 0 &&
+                     title.IndexOf("big", StringComparison.OrdinalIgnoreCase) < 0)
+                qualifier = region + ", large";
+            else if (region.Length > 0 && canonical.IndexOf("painting", StringComparison.OrdinalIgnoreCase) >= 0)
+                qualifier = region + " #" + index;
+            return title + " (" + qualifier + ")";
+        }
+
+        private static EquipmentCategory ClassifyNativeCategory(GameObject prefab, ShipItem item, EquipmentEntry curated)
+        {
+            if (curated != null && curated.Key == WallHooksKey) return EquipmentCategory.Tools;
+            if (item == null) return EquipmentCategory.Tools;
+            var typeName = item.GetType().Name;
+            var prefabLower = (prefab.name ?? "").ToLowerInvariant();
+
+            if (item.category == TransactionCategory.furniture ||
+                typeName == "ShipItemBed" || typeName == "ShipItemStove" ||
+                typeName == "ShipItemPainting" || typeName == "ShipItemFurniture" ||
+                prefabLower.Contains("table") || prefabLower.Contains("chair") ||
+                prefabLower.Contains("shelf") || prefabLower.Contains("shelves") ||
+                prefabLower.Contains("flower pot") || prefabLower.Contains("painting") ||
+                prefabLower.Contains("drying rack") || prefabLower.Contains("smoking rack") ||
+                prefabLower.Contains("stove") || prefabLower.Contains("bed ") ||
+                prefabLower.Contains("wind chimes") || prefabLower.Contains("model ship") ||
+                prefabLower.Contains("totem") || prefabLower.Contains("basket"))
+                return EquipmentCategory.Furniture;
+
+            if (item is ShipItemFood || item is ShipItemBottle ||
+                typeName == "ShipItemSoup" || typeName == "ShipItemKettle" ||
+                typeName == "ShipItemTea" || typeName == "ShipItemSalt" ||
+                typeName == "ShipItemTobacco" || typeName == "ShipItemElixir" ||
+                typeName == "ShipItemRandomElixir" || typeName == "ShipItemPipe" ||
+                prefabLower.Contains("firewood") || prefabLower.Contains("brining jar") ||
+                prefabLower.Contains("pipe ") || prefabLower.Contains("tobacco") ||
+                prefabLower.Contains("coffee") || prefabLower.Contains("tea box"))
+                return EquipmentCategory.Supplies;
+
+            if (item is ShipItemCrate crate)
+            {
+                if (prefabLower.Contains("fishing hooks") || prefabLower.Contains("candle"))
+                    return EquipmentCategory.Tools;
+                if (prefabLower.Contains("firewood") || prefabLower.Contains("tobacco"))
+                    return EquipmentCategory.Supplies;
+                var contained = crate.GetContainedPrefab();
+                if (contained != null && contained.GetComponent<ShipItemFood>() != null)
+                    return EquipmentCategory.Supplies;
+                if (prefab.GetComponent<Good>() != null)
+                    return EquipmentCategory.Cargo;
+                return EquipmentCategory.Supplies;
+            }
+
+            if (prefab.GetComponent<Good>() != null)
+                return EquipmentCategory.Cargo;
+
+            return EquipmentCategory.Tools;
         }
 
         // Random loadout candidates priced by native base shop value. The wall
-        // hook bundle is a set of separate items, so it is left out.
+        // hook bundle and bulk trade cargo are left out of random rolls.
         internal static RandomCandidate[] RandomCatalog()
         {
             var directory = Directory;
-            return GetCatalog().Where(entry => entry.Key != WallHooksKey).Select(entry => new RandomCandidate
-            {
-                Key = entry.Key, IsModded = entry.IsModded,
-                Price = Resolve(directory, entry)?.GetComponent<ShipItem>()?.value ?? 0
-            }).ToArray();
+            return GetCatalog()
+                .Where(entry => entry.Key != WallHooksKey && entry.Category != EquipmentCategory.Cargo)
+                .Select(entry => new RandomCandidate
+                {
+                    Key = entry.Key, IsModded = entry.IsModded,
+                    Price = Resolve(directory, entry)?.GetComponent<ShipItem>()?.value ?? 0
+                }).ToArray();
         }
 
         // The prefab and catalog entry for a selected key, or null when unavailable.
