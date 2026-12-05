@@ -901,14 +901,17 @@ static class Checks
         FixedStart.CancelStart();
         var ordinary = On<StartMenu>(At(0));
         Check(FixedStart.HidePrefixFixture(ordinary), "ordinary menu hide intercepted");
+        StartMenu.islandMenuEnabled = true;
         var f = new Fixture();
         Check(!f.Menu.chooseIslandUI.activeSelf && !f.Menu.NativeHidePending && f.Menu.animsPlaying == 1, "start menu hide scheduled a competing hide fade");
+        Check(!StartMenu.islandMenuEnabled, "start menu hide left the island menu's mouse turn enabled");
         f.Tick();
         FixedStart.CancelStart();
         f.Finish();
         f.Restored();
         f.Menu.FinishNativeHide();
         Check(f.Menu.chooseIslandUI.activeSelf && f.Menu.animsPlaying == 0 && f.Menu.chooseIslandUI.transform.localPosition.Equals(new Vector3(3, 4, 5)), "late native hide overwrote restored menu");
+        Check(StartMenu.islandMenuEnabled, "restored island menu lost its mouse turn");
         FixedStart.PendingSnapshotFixture(f.Menu);
         Check(FixedStart.HidePrefixFixture(ordinary), "foreign menu hide intercepted");
         PlayerGold.currency[2] = 999;

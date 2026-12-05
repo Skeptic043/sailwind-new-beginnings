@@ -24,6 +24,9 @@ namespace NewBeginnings
         private static readonly System.Reflection.MethodInfo MovePlayerFactory = AccessTools.Method(typeof(StartMenu), "MovePlayerToStartPos");
         private static readonly System.Reflection.MethodInfo ReleaseAnchorMethod = AccessTools.Method(typeof(Anchor), "ReleaseAnchor");
         private static readonly System.Reflection.FieldInfo IslandMenuField = AccessTools.Field(typeof(StartMenu), "chooseIslandUI");
+        // Sailwind 1.0 lets the mouse turn the island menu while this static
+        // flag is set. Older builds have no such flag.
+        private static readonly System.Reflection.FieldInfo IslandMenuTurnField = AccessTools.Field(typeof(StartMenu), "islandMenuEnabled");
         private static readonly System.Reflection.FieldInfo LogoField = AccessTools.Field(typeof(StartMenu), "logo");
         private static readonly System.Reflection.FieldInfo CursorEnabledField = AccessTools.Field(typeof(MouseLook), "cursorEnabled");
         private static readonly System.Reflection.FieldInfo ControllerPointerField = AccessTools.Field(typeof(MouseButtonPointer), "controllerPointer");
@@ -151,7 +154,7 @@ namespace NewBeginnings
             private readonly GameObject logo;
             private readonly bool logoActive;
             private readonly Vector3 islandMenuPosition;
-            private readonly bool islandMenuActive;
+            private readonly bool islandMenuActive, islandMenuTurn;
             private readonly bool cursorEnabled, inCursorMenu, cursorVisible, pointerActive;
             private readonly CursorLockMode cursorLock;
             private readonly Transform pointer;
@@ -179,6 +182,7 @@ namespace NewBeginnings
                 if (islandMenu == null) throw new InvalidOperationException("The native island menu is unavailable.");
                 islandMenuPosition = islandMenu.transform.localPosition;
                 islandMenuActive = islandMenu.activeSelf;
+                islandMenuTurn = IslandMenuTurnField != null && (bool)IslandMenuTurnField.GetValue(null);
                 logo = LogoField.GetValue(menu) as GameObject;
                 logoActive = logo != null && logo.activeSelf;
                 cursorEnabled = (bool)CursorEnabledField.GetValue(null);
@@ -193,6 +197,8 @@ namespace NewBeginnings
             {
                 if (owner != menu || islandMenu == null) return false;
                 islandMenu.SetActive(false);
+                // The skipped native hide is what clears the turn flag.
+                IslandMenuTurnField?.SetValue(null, false);
                 return true;
             }
 
@@ -232,6 +238,7 @@ namespace NewBeginnings
                 {
                     islandMenu.transform.localPosition = islandMenuPosition;
                     islandMenu.SetActive(islandMenuActive);
+                    IslandMenuTurnField?.SetValue(null, islandMenuTurn);
                 }
                 CurrencySwitchButton.masterButton?.ForceSetCurrency(selectedRegion);
                 MenuUi.ActiveFor(menu)?.ShowBlockedStart(reason);

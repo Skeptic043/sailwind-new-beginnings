@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.2
+
+### Fixed
+
+- On Sailwind 1.0, the menu no longer keeps turning after a new game
+
 ## 1.8.1
 
 ### Changed

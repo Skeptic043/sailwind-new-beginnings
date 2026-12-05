@@ -508,6 +508,7 @@ public class BoatMooringRopes : UnityEngine.Component
 
 public class StartMenu : UnityEngine.Component
 {
+    public static bool islandMenuEnabled;
     public int currentRegion, animsPlaying, Reopened;
     public PurchasableBoat[] startingBoats;
     public UnityEngine.Transform Observer, NativeTarget;
