@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace NewBeginnings
 {
-    // Optional reflection-based integrations with Climate, Sail Damage and FurstMate.
+    // Optional reflection-based integrations with Climate, Sail Damage, FurstMate and Ship Shuffle.
     // None of these are hard dependencies; absent mods are skipped silently and
     // unexpected signature mismatches log a warning without blocking the start.
     internal static class ModIntegrations
@@ -15,11 +15,13 @@ namespace NewBeginnings
         internal const string ClimateId = "com.raddude.climate";
         internal const string SailDamageId = "kap.saildamage";
         internal const string FurstMateId = "com.roy.furstmate";
+        internal const string ShipShuffleId = "com.skeptic043.sailwind.shipshuffle";
 
         internal static bool HasClimate => IsLoaded(ClimateId);
         internal static bool HasSailDamage => IsLoaded(SailDamageId);
         internal static bool HasFurstMate => IsLoaded(FurstMateId);
-        internal static bool HasAny => HasClimate || HasSailDamage || HasFurstMate;
+        internal static bool HasShipShuffle => ShipShuffleEnabledEntry() != null;
+        internal static bool HasAny => HasClimate || HasSailDamage || HasFurstMate || HasShipShuffle;
 
         private static bool IsLoaded(string guid) =>
             Chainloader.PluginInfos != null &&
@@ -31,6 +33,28 @@ namespace NewBeginnings
             Chainloader.PluginInfos.TryGetValue(guid, out var info) &&
             info?.Instance != null
                 ? info.Instance.GetType().Assembly : null;
+
+        private static ConfigEntry<bool> ShipShuffleEnabledEntry()
+        {
+            if (Chainloader.PluginInfos == null ||
+                !Chainloader.PluginInfos.TryGetValue(ShipShuffleId, out var info) ||
+                info?.Instance?.Config == null)
+                return null;
+            return info.Instance.Config.TryGetEntry<bool>(
+                new ConfigDefinition("General", "Enabled"), out var entry)
+                ? entry : null;
+        }
+
+        internal static bool GetShipShuffleEnabled() =>
+            ShipShuffleEnabledEntry()?.Value ?? false;
+
+        internal static void SetShipShuffleEnabled(bool enabled)
+        {
+            var entry = ShipShuffleEnabledEntry();
+            if (entry == null || entry.Value == enabled) return;
+            entry.Value = enabled;
+            Plugin.Instance?.Report($"Ship Shuffle {(enabled ? "enabled" : "disabled")} from the Mods panel.");
+        }
 
         // Computes the starting GameState.day for a Climate season (1=Winter..4=Autumn).
         internal static int SeasonStartDay(int season, int yearLength)

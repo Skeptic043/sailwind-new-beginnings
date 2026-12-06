@@ -197,6 +197,7 @@ namespace NewBeginnings
         private TextMesh randomBudgetLabel;
         private MenuUiButton seasonButton;
         private MenuUiButton sailDamageButton;
+        private MenuUiButton shipShuffleButton;
         private MenuUiButton shepherdButton;
         private MenuUiButton catButton;
         private MenuUiButton boobyButton;
@@ -444,6 +445,16 @@ namespace NewBeginnings
                 sailDamageButton.description = "Set starting sail wear for Sail Damage (Off, 25%, 50% or 75%).";
                 y -= .28f;
             }
+            if (ModIntegrations.HasShipShuffle)
+            {
+                shipShuffleButton = Button(modsPage.transform, "Ship Shuffle", "", 0f, y, 2.60f, .42f, () =>
+                {
+                    ModIntegrations.SetShipShuffleEnabled(!ModIntegrations.GetShipShuffleEnabled());
+                    RefreshMods();
+                });
+                shipShuffleButton.description = "Toggle Ship Shuffle on or off for new games.";
+                y -= .28f;
+            }
             if (ModIntegrations.HasFurstMate)
             {
                 owner.MakeLabel(modsPage.transform, "Starting pets header", "Starting pets (FurstMate)", 0f, y + .06f, .010f);
@@ -485,6 +496,11 @@ namespace NewBeginnings
                     : draft.StartingSailDamage + "%";
                 MenuUi.SetButtonText(sailDamageButton, "Starting Sail Damage: " + label);
                 MenuUi.ButtonText(sailDamageButton).transform.localScale = Vector3.one * .011f;
+            }
+            if (shipShuffleButton != null)
+            {
+                MenuUi.SetButtonText(shipShuffleButton, "Ship Shuffle: " + (ModIntegrations.GetShipShuffleEnabled() ? "On" : "Off"));
+                MenuUi.ButtonText(shipShuffleButton).transform.localScale = Vector3.one * .011f;
             }
             if (shepherdButton != null)
             {

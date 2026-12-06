@@ -166,6 +166,36 @@ namespace NewBeginnings
                         ? Tuple.Create(point, surface) : null;
                 }, IsTerrainCollider);
             }
+            if (best != null) best = StepInwardFromEdge(center, best);
+            return best;
+        }
+
+        // When the dock marker sits over water, the closest valid point to it
+        // lands on the dock's outer lip. Step a short distance inward when
+        // level dock ground continues beyond it, leaving room for overflow
+        // supplies without walking off the far side of a narrow pier.
+        private Tuple<Vector3, Collider> StepInwardFromEdge(Vector3 center, Tuple<Vector3, Collider> best)
+        {
+            var point = best.Item1;
+            var surface = best.Item2;
+            var offset = Vector3.ProjectOnPlane(point - center, Vector3.up);
+            if (offset.sqrMagnitude <= 0.25f) return best;
+            var inward = offset.normalized;
+            var scratch = new SurfaceProbeSummary();
+            if (TryProbe(point - inward * 0.75f, out var backPoint, out _, scratch, false) &&
+                Mathf.Abs(backPoint.y - point.y) <= 0.6f)
+                return best;
+            var bestIsTerrain = IsTerrainCollider(surface);
+            foreach (var step in new[] { 4.5f, 3.5f, 2.5f, 1.5f, 1.0f, 0.75f })
+            {
+                if (!TryProbe(point + inward * step, out var candidatePoint, out var candidateSurface,
+                    scratch, true)) continue;
+                if (Mathf.Abs(candidatePoint.y - point.y) > 0.6f) continue;
+                if (!bestIsTerrain && IsTerrainCollider(candidateSurface)) continue;
+                if (!TryProbe(candidatePoint + inward * 0.6f, out var beyondPoint, out _, scratch, false) ||
+                    Mathf.Abs(beyondPoint.y - candidatePoint.y) > 0.6f) continue;
+                return Tuple.Create(candidatePoint, candidateSurface);
+            }
             return best;
         }
 
@@ -277,28 +307,36 @@ namespace NewBeginnings
                 state = "island scenery identity unavailable";
                 return false;
             }
-            if (destination != null && destination.NeedsPlannedBerth)
+            if (destination != null)
             {
                 if (!StartDestinations.SceneryReady(destination))
                 { sceneryLoadedFrame = -1; state = "waiting for selected island scenery"; return false; }
                 if (sceneryLoadedFrame < 0) sceneryLoadedFrame = Time.frameCount;
-                state = "waiting for selected scenery alignment";
-                return Time.frameCount > sceneryLoadedFrame + 1;
+                var ready = Time.frameCount > sceneryLoadedFrame + (destination.NeedsPlannedBerth ? 1 : 0);
+                state = ready ? "selected scenery loaded" : "waiting for selected scenery alignment";
+                return ready;
             }
             // IslandHorizon.SceneLoaded flips before LoadSceneAsync finishes.
             // Follow its native RegisterLoadingFinished check, then allow the
             // scenery root's first Update to align with its live island.
-            var scene = UnityEngine.SceneManagement.SceneManager.GetSceneByBuildIndex(island.islandIndex);
+            var index = island.islandIndex;
+            if (index < 0 || index >= UnityEngine.SceneManagement.SceneManager.sceneCountInBuildSettings)
+            {
+                sceneryLoadedFrame = -1;
+                state = "selected scenery scene " + index + " is not a build scene";
+                return false;
+            }
+            var scene = UnityEngine.SceneManagement.SceneManager.GetSceneByBuildIndex(index);
             if (!scene.IsValid() || !scene.isLoaded)
             {
                 sceneryLoadedFrame = -1;
-                state = "selected scenery scene " + island.islandIndex + " not loaded";
+                state = "selected scenery scene " + index + " not loaded";
                 return false;
             }
             if (sceneryLoadedFrame < 0) sceneryLoadedFrame = Time.frameCount;
-            var ready = Time.frameCount > sceneryLoadedFrame;
-            state = ready ? "selected scenery loaded" : "waiting for loaded scenery alignment";
-            return ready;
+            var fallbackReady = Time.frameCount > sceneryLoadedFrame;
+            state = fallbackReady ? "selected scenery loaded" : "waiting for loaded scenery alignment";
+            return fallbackReady;
         }
 
         internal static List<Vector3> NearbySurfaceSamples(Vector3 center, float maximumRadius)
@@ -364,7 +402,7 @@ namespace NewBeginnings
                     if (candidate != null && (summary.Example == null ||
                         IsHullPlayerCollider(candidate)))
                         summary.Example = $"{candidate.name} layer {candidate.gameObject.layer}, " +
-                            $"tag {candidate.gameObject.tag} at {hit.point}";
+                            $"tag {SafeTag(candidate.gameObject)} at {hit.point}";
                     continue;
                 }
                 // Roofs, building interiors and furniture can be static and
@@ -637,7 +675,7 @@ namespace NewBeginnings
                 IsHullPlayerCollider(collider)) return false;
             var transform = collider.transform;
             for (var current = transform; current != null; current = current.parent)
-                if (current.gameObject.tag == "WalkColBoat") return false;
+                if (current.gameObject.CompareTag("WalkColBoat")) return false;
             RefreshBoatWalkRoots();
             foreach (var walkRoot in BoatWalkRoots)
                 if (walkRoot != null && (transform == walkRoot || transform.IsChildOf(walkRoot)))
@@ -650,6 +688,12 @@ namespace NewBeginnings
 
         private static bool IsHullPlayerCollider(Collider collider) =>
             collider.name.IndexOf("hull player collider", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private static string SafeTag(GameObject gameObject)
+        {
+            try { return gameObject.tag; }
+            catch (UnityException) { return "<undefined>"; }
+        }
 
         // The live player is instance state: this context's actor roots.
         private bool IsStaticDocksideCollider(Collider collider) =>

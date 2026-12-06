@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.7
+
+### New
+
+- Added support for spawns with the Galleon or at the island Huelva from [Age of Exploration](https://github.com/winterspices/AgeOfExploration)
+- `Ship Shuffle` toggle in the `Mods` tab when [Ship Shuffle](https://github.com/Skeptic043/ship-shuffle) is installed (thanks hydro on Discord for the suggestion)
+
+### Fixed
+
+- Mod-added island ports now resolve dry dock placement for the player and starter supplies instead of falling back to the water recovery marker
+
 ## 1.8.2
 
 ### Fixed
