@@ -274,6 +274,7 @@ static class Checks
             ScrambledWaitsThenContinuesOnce,
             ScrambledTargetFailureIsIncomplete,
             ScrambledCancellationNeverContinues,
+            StartupShipyardCatalogSelectsNearestAndFallbacks,
             MenuHideOwnership,
             CancelBeforeOwnership,
             PurchaseUiLostWarnsAndContinues,
@@ -1213,5 +1214,62 @@ static class Checks
         Check(ScrambledBoundary.FactoryCalls == 0, "cancelled preparation resumed Scrambled purchase");
         Check(!FixedStart.StartInFlight && !FixedStart.TryGetStartBlock(out _), "cancelled Scrambled start left a start block");
         f.Restored();
+    }
+
+    static void StartupShipyardCatalogSelectsNearestAndFallbacks()
+    {
+        foreach (var entry in StartupShipyardCatalog.VanillaPorts)
+        {
+            Check(!string.IsNullOrEmpty(entry.Value.YardName), $"vanilla yard {entry.Key} name");
+            Check(entry.Value.Colors.Length == 6, $"vanilla yard {entry.Key} color count");
+            Check(entry.Value.SailPrefabIndices.Length > 0, $"vanilla yard {entry.Key} sail count");
+        }
+        Check(StartupShipyardCatalog.FallbackForRegion(0).Region == 0, "region 0 fallback");
+        Check(StartupShipyardCatalog.FallbackForRegion(1).Region == 1, "region 1 fallback");
+        Check(StartupShipyardCatalog.FallbackForRegion(2).Region == 2, "region 2 fallback");
+        Check(StartupShipyardCatalog.FallbackForRegion(99).Region == 0, "unknown region fallback");
+
+        var candidates = new[]
+        {
+            new KeyValuePair<Vector3, string>(new(1000, -500, 0), "gold-rock-sunk"),
+            new KeyValuePair<Vector3, string>(new(2000, 10, 0), "dragon-cliffs"),
+            new KeyValuePair<Vector3, string>(new(float.NaN, 0, 0), "invalid")
+        };
+        Check(StartupShipyardCatalog.TrySelectNearest(new(1100, 5, 0), candidates, out var nearest) && nearest == "gold-rock-sunk",
+            "nearest shipyard selection ignored vertical Y offset and non-finite coordinates");
+
+        PrefabsDirectory.instance = new PrefabsDirectory
+        {
+            sails = Enumerable.Range(0, 140).Select(i => new GameObject { name = "sail-" + i }).ToArray()
+        };
+        Port.ports = new Port[25];
+        var goldPort = On<Port>(At(0, -300, 0));
+        goldPort.portIndex = KnownSites.GoldRockPort;
+        Port.ports[KnownSites.GoldRockPort] = goldPort;
+        var aestrinPort = On<Port>(At(5000, 0, 0));
+        aestrinPort.portIndex = KnownSites.FortAestrinPort;
+        Port.ports[KnownSites.FortAestrinPort] = aestrinPort;
+
+        var emptyTemplateYard = On<Shipyard>(At(5, 0, 0));
+        emptyTemplateYard.availableSailColors = Array.Empty<int>();
+        emptyTemplateYard.sailPrefabs = Array.Empty<GameObject>();
+        Resources.Objects = new Component[] { emptyTemplateYard };
+
+        var resolvedGold = StartupShipyardCatalog.ResolveLiveStock(new(100, 0, 0), 2);
+        Check(resolvedGold.YardName == "shipyard Al'Ankh" && resolvedGold.Region == 0 && resolvedGold.Colors.SequenceEqual(new[] { 12, 13, 14, 15, 16, 17 }) && resolvedGold.SailPrefabs.Length == 33,
+            "nearest unloaded vanilla port resolved Gold Rock stock and ignored empty template yard");
+
+        var liveModYard = On<Shipyard>(At(80, 0, 0));
+        liveModYard.gameObject.name = "custom mod yard";
+        liveModYard.region = 2;
+        liveModYard.availableSailColors = new[] { 6, 7 };
+        liveModYard.sailPrefabs = new[] { PrefabsDirectory.instance.sails[30] };
+        Resources.Objects = new Component[] { emptyTemplateYard, liveModYard };
+        var resolvedLive = StartupShipyardCatalog.ResolveLiveStock(new(75, 0, 0), 0);
+        Check(resolvedLive.YardName == "custom mod yard" && resolvedLive.Region == 2 && resolvedLive.Colors.SequenceEqual(new[] { 6, 7 }) && resolvedLive.SailPrefabs.Length == 1,
+            "closer live loaded shipyard took priority over port fallback");
+        Resources.Objects = Array.Empty<Component>();
+        Port.ports = Array.Empty<Port>();
+        PrefabsDirectory.instance = null;
     }
 }

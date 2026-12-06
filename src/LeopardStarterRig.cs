@@ -31,10 +31,14 @@ namespace NewBeginnings
         private static ResolvedStart pendingStart;
         private static int pendingRefreshGeneration;
         private static int generation;
+        private static bool pendingInstall;
+
+        internal static bool IsPending => pendingInstall;
 
         internal static void Cancel()
         {
             ++generation;
+            pendingInstall = false;
             ClearWinch();
             ClearClothRestart();
         }
@@ -179,9 +183,14 @@ namespace NewBeginnings
         {
             if (!KnownSites.IsLeopard(selected.Saveable.sceneIndex, selected.Saveable.name)) return;
             Cancel();
+            pendingInstall = true;
             var token = generation;
             try { Plugin.Instance.StartCoroutine(InstallAfterStart(menu, selected, token)); }
-            catch (Exception exception) { Plugin.Instance.Warn("Leopard starter sail could not be scheduled: " + exception.Message); }
+            catch (Exception exception)
+            {
+                pendingInstall = false;
+                Plugin.Instance.Warn("Leopard starter sail could not be scheduled: " + exception.Message);
+            }
         }
 
         private static bool StillSelected(StartMenu menu, ResolvedStart selected, int token)
@@ -198,7 +207,7 @@ namespace NewBeginnings
             // spent reading it must not expire this pending new-game operation.
             while (true)
             {
-                if (!StillSelected(menu, selected, token)) yield break;
+                if (!StillSelected(menu, selected, token)) { if (token == generation) pendingInstall = false; yield break; }
                 // The native reef controller opens sails while currentlyLoading.
                 // Install only after that loading override has ended.
                 if (GameState.playing && !GameState.currentlyLoading && selected.Boat.isPurchased()) break;
@@ -209,13 +218,21 @@ namespace NewBeginnings
             for (var frame = 0; frame < 4; ++frame) yield return new WaitForFixedUpdate();
             yield return new WaitForEndOfFrame();
             yield return new WaitForEndOfFrame();
-            if (!StillSelected(menu, selected, token) || !GameState.playing || GameState.currentlyLoading || !selected.Boat.isPurchased()) yield break;
+            if (!StillSelected(menu, selected, token) || !GameState.playing || GameState.currentlyLoading || !selected.Boat.isPurchased())
+            {
+                if (token == generation) pendingInstall = false;
+                yield break;
+            }
             RopeControllerSailReef reef = null;
             try { reef = Install(selected); }
             catch (Exception exception)
             {
                 // Do not retry an attachment that could have partly succeeded.
                 Plugin.Instance.Warn("Leopard starter sail needs an in-game check; attachment was not retried: " + exception);
+            }
+            finally
+            {
+                if (token == generation) pendingInstall = false;
             }
             if (reef != null)
             {

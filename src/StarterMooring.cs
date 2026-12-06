@@ -90,15 +90,17 @@ namespace NewBeginnings
                         Cancel();
                         yield break;
                     }
+                    var pausedForUi = StartArrival.WaitingForPlayerInput() || StartupShipyard.IsPendingOrOpen;
                     if (GameState.playing)
                     {
                         // Ownership failure must not leave startup work alive.
                         // Native playing can precede the F prompt; time reading
-                        // that prompt does not spend either startup deadline.
-                        if (!StartArrival.WaitingForPlayerInput()) gameplayElapsed += elapsed;
+                        // that prompt or rigging in the startup shipyard does not
+                        // spend either startup deadline.
+                        if (!pausedForUi) gameplayElapsed += elapsed;
                         if (!GameState.currentlyLoading) sawGameplay = true;
                     }
-                    else if (!StartArrival.WaitingForPlayerInput())
+                    else if (!pausedForUi)
                     {
                         preplayElapsed += elapsed;
                         if (preplayElapsed >= 90f)

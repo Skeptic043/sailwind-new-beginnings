@@ -16,6 +16,7 @@ namespace NewBeginnings
         internal PortChoice Destination;
         internal StartBerthPlan Berth;
         internal bool UseShipyardBerth;
+        internal bool StartingShipyard;
         internal bool ItemsOnBoat;
         internal Transform ShoreFrame => Recovery != null ? Recovery.transform : Destination?.DockRoot;
         internal IslandHorizon Island => Destination?.Island ?? Port?.GetComponentInParent<IslandHorizon>();

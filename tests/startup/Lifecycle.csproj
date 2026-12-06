@@ -15,6 +15,7 @@
     <Compile Include="../../src/ScrambledSeasIntegration.cs" />
     <Compile Include="../../src/StarterOwnership.cs" />
     <Compile Include="../../src/ShipyardStart.cs" />
+    <Compile Include="../../src/StartupShipyardCatalog.cs" />
     <Compile Include="../../src/KnownSites.cs" />
   </ItemGroup>
 </Project>

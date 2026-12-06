@@ -54,6 +54,7 @@ namespace NewBeginnings
         internal PortChoice Port;
         internal BoatChoice Boat;
         internal bool UseShipyardBerth;
+        internal bool StartingShipyard;
         internal bool ItemsOnBoat = true;
     }
 
@@ -557,6 +558,7 @@ namespace NewBeginnings
                     {
                         chosen = new StartPair { Port = port, Boat = boat,
                             UseShipyardBerth = settings.UseShipyardBerth && ShipyardStart.Available(port),
+                            StartingShipyard = settings.StartingShipyard,
                             ItemsOnBoat = settings.ItemsOnBoat };
                         return true;
                     }
@@ -564,6 +566,7 @@ namespace NewBeginnings
                     if (random.Next(count) == 0)
                         chosen = new StartPair { Port = port, Boat = boat,
                             UseShipyardBerth = settings.UseShipyardBerth && ShipyardStart.Available(port),
+                            StartingShipyard = settings.StartingShipyard,
                             ItemsOnBoat = settings.ItemsOnBoat };
                 }
             if (chosen != null)
@@ -598,6 +601,7 @@ namespace NewBeginnings
             set { noShipyardPorts = value; if (value) shipyardPortsOnly = false; }
         }
         internal bool UseShipyardBerth { get; set; }
+        internal bool StartingShipyard { get; set; }
         internal bool ItemsOnBoat { get; set; } = true;
         // Set by a scenario, never saved: Random Port picks only sites without a Port.
         internal bool PortlessOnly { get; set; }

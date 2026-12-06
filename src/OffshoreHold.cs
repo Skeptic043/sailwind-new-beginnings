@@ -93,6 +93,7 @@ namespace NewBeginnings
             // Ancestor matching would also accept a separate boat nested here.
             GameState.currentBoat != null && (GameState.currentBoat == heldBody.transform ||
                 GameState.currentBoat.parent == heldBody.transform) || GameState.currentShipyard != null &&
+                !StartupShipyard.IsActiveYard(GameState.currentShipyard) &&
                 GameState.currentShipyard.GetCurrentBoat() == heldBody.gameObject;
 
         private static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);

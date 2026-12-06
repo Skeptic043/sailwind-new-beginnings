@@ -171,6 +171,11 @@ namespace NewBeginnings
                     Disarm();
                 return;
             }
+            if (selected.ItemsOnBoat && StartupShipyard.IsPendingOrOpen)
+            {
+                readyAt = -1f;
+                return;
+            }
             if (readyAt < 0f && GameState.playing)
                 readyAt = Time.realtimeSinceStartup;
             if (readyAt >= 0f &&

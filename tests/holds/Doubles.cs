@@ -54,6 +54,11 @@ class Shipyard
     internal GameObject GetCurrentBoat() => ship;
 }
 
+static class StartupShipyard
+{
+    internal static bool IsActiveYard(Shipyard yard) => false;
+}
+
 class SaveLoadManager
 {
     internal static SaveLoadManager instance = new();

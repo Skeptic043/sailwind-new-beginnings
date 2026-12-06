@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.1
+
+### New
+
+- Optional `Free starting shipyard` toggle on the `Spawn` tab to customize your starting boat once for free right after spawning, using the nearest shipyard's sails and colors
+
 ## 1.8.7
 
 ### New

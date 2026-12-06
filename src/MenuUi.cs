@@ -68,6 +68,7 @@ namespace NewBeginnings
         private MenuUiButton shipyardPortsOnly;
         private MenuUiButton noShipyardPorts;
         private MenuUiButton useShipyardBerth;
+        private MenuUiButton startingShipyard;
         private MenuUiButton itemsOnBoat;
         private MenuUiButton secretIslands;
         private MenuUiButton includeModPorts;
@@ -611,9 +612,12 @@ namespace NewBeginnings
 
         internal void BuildSpawnOptions(Transform page)
         {
-            itemsOnBoat = MakeButton(page, "Items on boat", 0f, .21f,
-                2.40f, .42f, () => { settings.ItemsOnBoat = !settings.ItemsOnBoat; Changed(); }, textScale: .011f);
+            itemsOnBoat = MakeButton(page, "Items on boat", -.90f, .21f,
+                1.55f, .44f, () => { settings.ItemsOnBoat = !settings.ItemsOnBoat; Changed(); }, textScale: .011f);
             itemsOnBoat.description = "Place starter supplies and chosen equipment directly aboard the starting boat (hold first, then deck). Overflow items are placed ashore around you.";
+            startingShipyard = MakeButton(page, "Free starting shipyard", .90f, .21f,
+                1.55f, .44f, () => { settings.StartingShipyard = !settings.StartingShipyard; Changed(); }, textScale: .011f);
+            startingShipyard.description = "Open a free, one-time shipyard after spawning, using the nearest shipyard's sails and colors.";
             portExclusions = MakeButton(page, "Island exclusions", -.90f, -.05f,
                 1.55f, .44f, () => OpenEditor(false), textScale: .011f);
             boatExclusions = MakeButton(page, "Boat exclusions", .90f, -.05f,
@@ -1189,6 +1193,8 @@ namespace NewBeginnings
             SetButtonVisible(itemsOnBoat, showSpawnOptions);
             SetEnabled(itemsOnBoat, !atSeaScenario);
             SetButtonText(itemsOnBoat, ((atSeaScenario || settings.ItemsOnBoat) ? "[x] " : "[ ] ") + "Spawn items on boat");
+            SetButtonVisible(startingShipyard, showSpawnOptions);
+            SetButtonText(startingShipyard, (settings.StartingShipyard ? "[x] " : "[ ] ") + "Free starting shipyard");
             SetButtonVisible(shipyardPortsOnly, showSpawnOptions);
             SetEnabled(shipyardPortsOnly, !atSeaScenario);
             SetButtonText(shipyardPortsOnly, (settings.ShipyardPortsOnly ? "[x] " : "[ ] ") + "Shipyard ports only");

@@ -167,6 +167,11 @@ namespace NewBeginnings
         internal static bool WaitingForPlayerInput() => Plugin.Instance.Waiting;
     }
 
+    internal static class StartupShipyard
+    {
+        internal static bool IsPendingOrOpen => false;
+    }
+
     internal class Plugin
     {
         internal static Plugin Instance = new Plugin();

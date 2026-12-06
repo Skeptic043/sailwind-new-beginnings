@@ -159,7 +159,7 @@ class UiHarness
     TextMesh editorTitle = new(), editorSummary = new();
     MenuUiButton editorIslands = new(), editorBoats = new(), editorPrevious = new(), editorNext = new(), editorClear = new();
     MenuUiButton[] editorRows = Enumerable.Range(0, 4).Select(_ => new MenuUiButton()).ToArray();
-    MenuUiButton portPrevious = new(), portNext = new(), boatPrevious = new(), boatNext = new(), shipyardPortsOnly = new(), noShipyardPorts = new(), useShipyardBerth = new(), itemsOnBoat = new(), secretIslands = new(), includeModPorts = new(), randomPort = new(), randomBoat = new(), portExclusions = new(), boatExclusions = new();
+    MenuUiButton portPrevious = new(), portNext = new(), boatPrevious = new(), boatNext = new(), shipyardPortsOnly = new(), noShipyardPorts = new(), useShipyardBerth = new(), startingShipyard = new(), itemsOnBoat = new(), secretIslands = new(), includeModPorts = new(), randomPort = new(), randomBoat = new(), portExclusions = new(), boatExclusions = new();
     MenuUiButton[] portPools = Enumerable.Range(0, PoolOrder.Length).Select(_ => new MenuUiButton()).ToArray(), boatSizes = Enumerable.Range(0, 3).Select(_ => new MenuUiButton()).ToArray();
     static PortPool[] PoolOrder =
     {

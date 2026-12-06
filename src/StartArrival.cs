@@ -51,6 +51,7 @@ namespace NewBeginnings
         internal static string CargoSurfaceStatus { get; private set; }
 
         internal static bool HasSite => site != null && site.Frame != null;
+        internal static bool IsHoldingControl => playerControlHeld;
 
         internal static Transform MakeTarget(ResolvedStart selected, Quaternion rotation,
             Vector3 shorePosition, Vector3 berthPosition)

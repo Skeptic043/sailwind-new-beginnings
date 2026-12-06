@@ -113,6 +113,7 @@ namespace NewBeginnings
             CleanupStart(StarterOwnership.Cancel);
             CleanupStart(LeopardStarterRig.Cancel);
             CleanupStart(ScenarioAlcohol.Cancel);
+            CleanupStart(StartupShipyard.Cancel);
         }
 
         // Loading a save never arms startup work. Cancel an interrupted
@@ -424,6 +425,7 @@ namespace NewBeginnings
                 if (!TryResolve(pair.Port, pair.Boat.Index, pair.Boat.Size, out var selected, out var reason, pair.UseShipyardBerth, atSea))
                     return NoPlacement("The selected start could not be planned: " + reason);
                 selected.Scenario = scenario;
+                selected.StartingShipyard = pair.StartingShipyard;
                 selected.ItemsOnBoat = atSea || pair.ItemsOnBoat;
                 if (atSea)
                 {
@@ -706,6 +708,8 @@ namespace NewBeginnings
                     TryStartupSetup("schedule starter hull repair", () => StarterBoatRepair.Arm(menu, s));
                     TryStartupSetup("prepare the starter rig", () => LeopardStarterRig.Arm(menu, s));
                     ScenarioAlcohol.Arm(s.Scenario?.Alcohol ?? 0f);
+                    if (s.StartingShipyard)
+                        TryStartupSetup("prepare the starting shipyard", () => StartupShipyard.Arm(menu, s));
                     return true;
                 }
                 catch (Exception exception) { reason = "Starting-location handoff failed: " + exception.Message; return false; }
@@ -743,6 +747,8 @@ namespace NewBeginnings
                 TryStartupSetup("schedule starter hull repair", () => StarterBoatRepair.Arm(menu, s));
                 TryStartupSetup("prepare the starter rig", () => LeopardStarterRig.Arm(menu, s));
                 ScenarioAlcohol.Arm(s.Scenario?.Alcohol ?? 0f);
+                if (s.StartingShipyard)
+                    TryStartupSetup("prepare the starting shipyard", () => StartupShipyard.Arm(menu, s));
                 Plugin.Instance?.Report($"At-sea start: player on deck at boat-local {deck.Player}, recovery port {GameState.lastVisitedPort?.name}.");
                 return true;
             }

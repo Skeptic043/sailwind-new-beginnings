@@ -2,7 +2,7 @@
 
 # New Beginnings
 
-New Beginnings adds port and boat selection or randomization to Sailwind's new-game menu. Choose both, randomize either one, or roll the dice on both. You can also adjust your starting money, reputation and equipment before setting sail.
+New Beginnings adds full port and boat customization or randomization to your new game start. Choose both, randomize either, or roll the dice on everything. You can adjust your starting money, reputation, items/cargo, and ship setup before setting sail.
 
 ## Install
 

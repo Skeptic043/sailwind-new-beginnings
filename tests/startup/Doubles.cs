@@ -166,9 +166,12 @@ namespace UnityEngine
             where T : Component => GetComponent<T>();
     }
 
+    public struct Scene { public bool isLoaded; }
+
     public class GameObject : Object
     {
         public string name;
+        public Scene scene = new() { isLoaded = true };
         public readonly Transform transform;
         public bool activeSelf = true;
         public readonly Dictionary<Type, Component> components = new();
@@ -283,13 +286,23 @@ public enum PortRegion
 
 public class Port : UnityEngine.Component
 {
+    public static Port[] ports;
     public int portIndex;
 }
 
 public class Shipyard : UnityEngine.Component
 {
     public bool enabled = true;
+    public int region;
+    public int[] availableSailColors;
+    public UnityEngine.GameObject[] sailPrefabs;
     public UnityEngine.Transform shipReleasePosition;
+}
+
+public class PrefabsDirectory
+{
+    public static PrefabsDirectory instance;
+    public UnityEngine.GameObject[] sails;
 }
 
 public class ShipyardDocuments : UnityEngine.Component
@@ -663,6 +676,7 @@ namespace NewBeginnings
         internal PortChoice Port;
         internal BoatChoice Boat;
         internal bool UseShipyardBerth;
+        internal bool StartingShipyard;
         internal bool ItemsOnBoat = true;
     }
 
@@ -796,6 +810,7 @@ namespace NewBeginnings
     internal class ResolvedStart
     {
         internal bool UseShipyardBerth;
+        internal bool StartingShipyard;
         internal bool ItemsOnBoat;
         internal RecoveryPort Recovery;
         internal NativeBerth.Plan NativeBerth;
@@ -1010,6 +1025,18 @@ namespace NewBeginnings
         {
             if (Armed)
                 CancelRecord.Calls.Add("LeopardStarterRig");
+            Armed = false;
+        }
+    }
+
+    internal static class StartupShipyard
+    {
+        internal static bool Armed;
+        internal static void Arm(StartMenu m, ResolvedStart x) => Armed = true;
+        internal static void Cancel()
+        {
+            if (Armed)
+                CancelRecord.Calls.Add("StartupShipyard");
             Armed = false;
         }
     }

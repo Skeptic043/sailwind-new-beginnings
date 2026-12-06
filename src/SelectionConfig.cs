@@ -12,6 +12,7 @@ namespace NewBeginnings
         private readonly ConfigEntry<bool> shipyardPortsOnly;
         private readonly ConfigEntry<bool> noShipyardPorts;
         private readonly ConfigEntry<bool> useShipyardBerth;
+        private readonly ConfigEntry<bool> startingShipyard;
         private readonly ConfigEntry<bool> itemsOnBoat;
         private readonly ConfigEntry<bool> includeModPorts;
         private readonly ConfigEntry<bool> enablePirateIsland;
@@ -59,6 +60,8 @@ namespace NewBeginnings
                 "When Random Port is enabled, never choose a location with a detected shipyard. Individual island exclusions and spoiler location options still apply. Turning this on turns off ShipyardPortsOnly.");
             useShipyardBerth = file.Bind("Selection", "UseShipyardBerth", false,
                 "Place the starting boat at the selected shipyard's release berth when available, with the player and supplies ashore. Applies to manual and random starts. Does not enter shipyard service automatically.");
+            startingShipyard = file.Bind("Selection", "StartingShipyard", false,
+                "Open a free, one-time shipyard for your starting boat right after spawning, using the nearest shipyard's sail and color options. Applies to manual, random and at-sea starts.");
             itemsOnBoat = file.Bind("Selection", "ItemsOnBoat", true,
                 "Place starter supplies and chosen equipment directly aboard the starting boat (hold first, then main deck), placing any overflow ashore around the player. Turn off to place all supplies ashore on port starts.");
             includeModPorts = file.Bind("Random Port Pools", "IncludeModPorts", false,
@@ -141,6 +144,7 @@ namespace NewBeginnings
             if (shipyardPortsOnly.Value && noShipyardPorts.Value)
                 warnings.Warn("ShipyardPortsOnly and NoShipyardPorts were both on; NoShipyardPorts was turned off.");
             Settings.UseShipyardBerth = useShipyardBerth.Value;
+            Settings.StartingShipyard = startingShipyard.Value;
             Settings.ItemsOnBoat = itemsOnBoat.Value;
             Settings.IncludeModPorts = includeModPorts.Value;
             Settings.EnablePirateIsland = enablePirateIsland.Value;
@@ -186,6 +190,7 @@ namespace NewBeginnings
             shipyardPortsOnly.Value = Settings.ShipyardPortsOnly;
             noShipyardPorts.Value = Settings.NoShipyardPorts;
             useShipyardBerth.Value = Settings.UseShipyardBerth;
+            startingShipyard.Value = Settings.StartingShipyard;
             itemsOnBoat.Value = Settings.ItemsOnBoat;
             includeModPorts.Value = Settings.IncludeModPorts;
             enablePirateIsland.Value = Settings.EnablePirateIsland;

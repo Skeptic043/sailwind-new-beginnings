@@ -85,7 +85,7 @@ internal bool MatchesKey(string saved) => !string.IsNullOrEmpty(saved) && (strin
 internal bool MatchesIdentity(string saved) => !string.IsNullOrEmpty(saved) && (string.Equals(IdentityName, saved, StringComparison.OrdinalIgnoreCase) || string.Equals(LegacySiteKey, saved, StringComparison.OrdinalIgnoreCase));
 }
 internal sealed class BoatChoice { internal string IdentityName, DisplayName, OriginGroup; internal int Index; internal BoatSize? Size; }
-internal sealed class StartPair { internal PortChoice Port; internal BoatChoice Boat; internal bool UseShipyardBerth; internal bool ItemsOnBoat = true; }
+internal sealed class StartPair { internal PortChoice Port; internal BoatChoice Boat; internal bool UseShipyardBerth; internal bool StartingShipyard; internal bool ItemsOnBoat = true; }
 // Native berth discovery is tested by the placement harness, not this selection boundary.
 internal static class ShipyardStart { internal static Func<PortChoice,bool> CanUse = port => false; internal static bool Available(PortChoice port) => CanUse(port); }
 internal static class FixedStart { internal static bool Active = true; internal static bool BlockStart; internal static bool TryGetStartBlock(out string reason){reason=BlockStart?"Starting blocked for fixture":null;return BlockStart;} internal static Func<PortChoice,BoatChoice,bool> Viable=(p,b)=>true; internal static bool IsPairViable(PortChoice p,BoatChoice b)=>Viable(p,b); }
