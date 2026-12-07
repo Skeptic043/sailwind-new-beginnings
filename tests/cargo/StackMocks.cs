@@ -135,6 +135,9 @@ namespace NewBeginnings
         static readonly Dictionary<ShipItem, Quaternion> AuthoredRotations = new();
         static readonly Dictionary<ShipItem, string> AuthoredNames = new();
         static ResolvedStart armed;
+        static ResolvedStart difficultyAdjustmentScope;
+        static readonly HashSet<ShipItem> DifficultyRemovalRequests = new();
+        static readonly HashSet<ItemRigidbody> ParkedBodies = new();
         static bool placementClaimed, standardSuppliesSuppressed, rosterFinalized;
         static string placementStage;
         sealed class Field
@@ -143,6 +146,20 @@ namespace NewBeginnings
             public Field(string value = "")
             {
                 name = value;
+            }
+
+            public object GetValue(object o)
+            {
+                if (o is ItemRigidbody body)
+                {
+                    if (name == "range")
+                        return body.OutOfRange;
+                    if (name == "frames")
+                        return body.DestroyFrames;
+                    if (name == "timer")
+                        return body.DistanceTimer;
+                }
+                return null;
             }
 
             public void SetValue(object o, object value)
@@ -194,6 +211,7 @@ namespace NewBeginnings
         static int CountLive() => Captured.Count;
         static void Disarm()
         {
+            UnparkRemainingRangeChecks();
             armed = null;
         }
 

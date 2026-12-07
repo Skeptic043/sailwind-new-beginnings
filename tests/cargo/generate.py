@@ -16,6 +16,7 @@ markers = [
     'private static Vector3 OarBaseGround(',
     'private static bool HasOarBaseSupport(',
     'private static Quaternion PlacementRotation(',
+    '[HarmonyPatch(typeof(ShipItem), "DestroyItem")]',
     'private sealed class CargoMove',
     'private sealed class BoatMove',
     'private sealed class CrateColumn',
@@ -30,6 +31,9 @@ markers = [
     'private static Vector3 BestEffortGround(',
     'private static Bounds PlanningBounds(',
     'private static void ResetPackedDistance(',
+    'private static void ParkRangeCheck(',
+    'private static void ResetRangeCheck(',
+    'private static void UnparkRemainingRangeChecks(',
     'private static bool TryPlaceAll(',
     'private static bool PlanAndPlaceAll(',
     'private static ShipItem[] PlanBoatMoves(',
@@ -68,5 +72,5 @@ boat_types = [
     'internal sealed class BoatCargoPlanner',
 ]
 boat_code = '\n'.join(extract_block(boat_source, m) for m in boat_types)
-(here / 'Production.generated.cs').write_text('using System;using System.Collections;using System.Collections.Generic;using System.Linq;using UnityEngine;namespace NewBeginnings {\n' + boat_code + '\ninternal static partial class StarterCargo {\n' + '\n'.join((method(x) for x in markers)) + '\n' + '\n'.join((source[source.index(x):source.index(';', source.index(x)) + 1] for x in ['private const int MaxColumnItems', 'private const float MaxColumnHeight'])) + '\n}}', encoding='utf-8')
+(here / 'Production.generated.cs').write_text('using System;using System.Collections;using System.Collections.Generic;using System.Linq;using HarmonyLib;using UnityEngine;namespace NewBeginnings {\n' + boat_code + '\ninternal static partial class StarterCargo {\n' + '\n'.join((method(x) for x in markers)) + '\n' + '\n'.join((source[source.index(x):source.index(';', source.index(x)) + 1] for x in ['private const int MaxColumnItems', 'private const float MaxColumnHeight', 'private const float ParkedDistanceTimerSeconds'])) + '\n}}', encoding='utf-8')
 print('Extracted actual cargo floor, footprint, spacing, solid and embark query methods')

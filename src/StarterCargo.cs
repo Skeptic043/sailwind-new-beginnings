@@ -15,10 +15,10 @@ namespace NewBeginnings
     // same loaded wharf/shore surface used for the player's start.
     internal static class StarterCargo
     {
-        private sealed class ShipItemReferenceComparer : IEqualityComparer<ShipItem>
+        private sealed class ReferenceEqualityComparer<T> : IEqualityComparer<T> where T : class
         {
-            public bool Equals(ShipItem left, ShipItem right) => ReferenceEquals(left, right);
-            public int GetHashCode(ShipItem item) => RuntimeHelpers.GetHashCode(item);
+            public bool Equals(T left, T right) => ReferenceEquals(left, right);
+            public int GetHashCode(T item) => RuntimeHelpers.GetHashCode(item);
         }
 
         private sealed class CargoMove
@@ -61,10 +61,11 @@ namespace NewBeginnings
 
         private const int MaxColumnItems = 3;
         private const float MaxColumnHeight = 2.1f;
+        private const float ParkedDistanceTimerSeconds = 1e9f;
         private static Dictionary<ShipItem, CargoShape> planningShapes;
 
-        private static readonly ShipItemReferenceComparer ReferenceComparer =
-            new ShipItemReferenceComparer();
+        private static readonly ReferenceEqualityComparer<ShipItem> ReferenceComparer =
+            new ReferenceEqualityComparer<ShipItem>();
         private static readonly FieldInfo RegisteredField =
             AccessTools.Field(typeof(SaveablePrefab), "registered");
         private static readonly FieldInfo BodyOutOfRangeField =
@@ -79,6 +80,8 @@ namespace NewBeginnings
             AccessTools.Method(typeof(ShipItem), "ExitBoat");
         private static readonly HashSet<ShipItem> Captured =
             new HashSet<ShipItem>(ReferenceComparer);
+        private static readonly HashSet<ItemRigidbody> ParkedBodies =
+            new HashSet<ItemRigidbody>(new ReferenceEqualityComparer<ItemRigidbody>());
         private static readonly HashSet<ShipItem> DifficultyRemovalRequests =
             new HashSet<ShipItem>(ReferenceComparer);
         private static MethodInfo difficultyAdjustmentMethod;
@@ -127,6 +130,7 @@ namespace NewBeginnings
             fallbackScheduled = false;
             AdditionalEquipment.CompleteLoosePurchases();
             AdditionalEquipment.Reset();
+            UnparkRemainingRangeChecks();
             Captured.Clear();
             DifficultyRemovalRequests.Clear();
             difficultyAdjustmentScope = null;
@@ -583,6 +587,7 @@ namespace NewBeginnings
                 // ItemRigidbody destroys sold, unembarked items after ten
                 // out-of-range frames. The source starter set may still be at
                 // its distant home port while its selected port loads.
+                ParkRangeCheck(body);
                 return false;
             }
         }
@@ -1024,9 +1029,7 @@ namespace NewBeginnings
                     // body moved here from another archipelago can otherwise
                     // carry an old out-of-range flag into gameplay and be
                     // destroyed just after this setup releases it.
-                    BodyOutOfRangeField.SetValue(move.Body, false);
-                    BodyDestroyFramesField.SetValue(move.Body, 0);
-                    BodyDistanceTimerField.SetValue(move.Body, 0f);
+                    ResetRangeCheck(move.Body);
                 }
                 Physics.SyncTransforms();
                 AdditionalEquipment.MovePacked(ResetPackedDistance);
@@ -1161,9 +1164,7 @@ namespace NewBeginnings
             foreach (var move in boatMoves)
             {
                 BoatCargoPlacement.TryEmbarkAndPosition(boatSpace, move.Item, move.Body, move.LocalPosition, move.LocalRotation);
-                BodyOutOfRangeField.SetValue(move.Body, false);
-                BodyDestroyFramesField.SetValue(move.Body, 0);
-                BodyDistanceTimerField.SetValue(move.Body, 0f);
+                ResetRangeCheck(move.Body);
             }
         }
 
@@ -1259,12 +1260,35 @@ namespace NewBeginnings
             ResetPackedDistance(item);
         }
 
-        private static void ResetPackedDistance(ShipItem item)
+        private static void ResetPackedDistance(ShipItem item) =>
+            ResetRangeCheck(item.GetItemRigidbody());
+
+        private static void ParkRangeCheck(ItemRigidbody body)
         {
-            var body = item.GetItemRigidbody();
-            BodyOutOfRangeField.SetValue(body, false);
-            BodyDestroyFramesField.SetValue(body, 0);
-            BodyDistanceTimerField.SetValue(body, 0f);
+            if (body == null) return;
+            BodyOutOfRangeField?.SetValue(body, false);
+            BodyDestroyFramesField?.SetValue(body, 0);
+            BodyDistanceTimerField?.SetValue(body, ParkedDistanceTimerSeconds);
+            ParkedBodies.Add(body);
+        }
+
+        private static void ResetRangeCheck(ItemRigidbody body)
+        {
+            if (body == null) return;
+            BodyOutOfRangeField?.SetValue(body, false);
+            BodyDestroyFramesField?.SetValue(body, 0);
+            BodyDistanceTimerField?.SetValue(body, 0f);
+            ParkedBodies.Remove(body);
+        }
+
+        private static void UnparkRemainingRangeChecks()
+        {
+            foreach (var body in ParkedBodies)
+            {
+                if (body != null)
+                    BodyDistanceTimerField?.SetValue(body, 0f);
+            }
+            ParkedBodies.Clear();
         }
 
         private static Vector3 PutBottomOnSurface(ShipItem item, Vector3 surface,

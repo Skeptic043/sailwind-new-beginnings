@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.2
+
+### Fixed
+
+- Starter supplies no longer flood the log while you're in the starting shipyard
+
 ## 1.9.1
 
 ### New

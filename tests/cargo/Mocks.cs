@@ -315,6 +315,8 @@ namespace UnityEngine
 internal class ShipItem : UnityEngine.Component
 {
     public object currentActualBoat;
+    public object currentWalkCol;
+    public bool sold;
     public bool big;
     public bool IsOar;
     public ItemRigidbody Body;
@@ -349,4 +351,20 @@ internal class ItemRigidbody : UnityEngine.Component
 
 internal class ShipItemCrate : ShipItem
 {
+}
+
+internal static class GameState
+{
+    public static bool recovering;
+}
+
+namespace HarmonyLib
+{
+    [AttributeUsage(AttributeTargets.Class)]
+    internal sealed class HarmonyPatchAttribute : Attribute
+    {
+        public HarmonyPatchAttribute(Type type, string methodName)
+        {
+        }
+    }
 }

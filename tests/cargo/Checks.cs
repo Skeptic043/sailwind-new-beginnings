@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace NewBeginnings
@@ -147,6 +148,7 @@ namespace NewBeginnings
             Check(!StarterCargoGeometry.TryBounds(Item(true), Quaternion.identity, out _), "missing shape fabricated bounds");
             RunStackChecks();
             RunBoatCargoReachabilityChecks();
+            RunRangeParkingChecks();
             Console.WriteLine($"PASS {checks} actual cargo geometry/placement checks: inactive/active, stale body, planned yaw, child offsets and scales, native shapes, floor, solid and embark volume, neighbor separation, boat cargo reachability. Managed scene doubles; no live PhysX acceptance.");
         }
 
@@ -220,6 +222,103 @@ namespace NewBeginnings
             Check(plan.Placed.Count == 6 && plan.Overflow.Count == 0, "small crates failed to pack into reachable hold");
             Check(plan.Placed.TrueForAll(s => s.LocalBottomCenter.y >= 2.0f && s.LocalBottomCenter.x <= 7 * 0.25f),
                 "a small crate was placed in the bilge void or behind a bulkhead wall");
+        }
+
+        static bool InvokeDestroyPrefix(ShipItem item)
+        {
+            var patch = typeof(StarterCargo).GetNestedType("ProtectNativeStarterItemsPatch", BindingFlags.NonPublic);
+            var prefix = patch?.GetMethod("Prefix", BindingFlags.Static | BindingFlags.NonPublic);
+            Check(prefix != null, "ProtectNativeStarterItemsPatch.Prefix not found");
+            return (bool)prefix.Invoke(null, new object[] { item });
+        }
+
+        static void RunRangeParkingChecks()
+        {
+            var savedArmed = armed;
+            var savedRecovering = GameState.recovering;
+            var savedScope = difficultyAdjustmentScope;
+            var savedRosterFinalized = rosterFinalized;
+            try
+            {
+                armed = new ResolvedStart();
+                difficultyAdjustmentScope = null;
+                rosterFinalized = false;
+                GameState.recovering = false;
+                Captured.Clear();
+
+                // 1. Blocked removal parks the item.
+                var parkedItem = Item();
+                parkedItem.sold = true;
+                var parkedBody = Body(parkedItem);
+                parkedBody.OutOfRange = true;
+                parkedBody.DestroyFrames = 11;
+                parkedBody.DistanceTimer = 0f;
+                Captured.Add(parkedItem);
+
+                Check(!InvokeDestroyPrefix(parkedItem), "armed out-of-range starter item removal was not blocked");
+                Check(!parkedBody.OutOfRange, "blocked starter item remained marked out of range");
+                Check(parkedBody.DestroyFrames == 0, "blocked starter item kept nonzero destroy frame counter");
+                Check(parkedBody.DistanceTimer > 1000f, "blocked starter item did not park distance check timer");
+
+                // 2. Placement restores it.
+                ResetPackedDistance(parkedItem);
+                Check(!parkedBody.OutOfRange && parkedBody.DestroyFrames == 0 && parkedBody.DistanceTimer == 0f,
+                    "placement reset did not restore range check timer to zero");
+
+                // 3. Disarm without placement restores it.
+                parkedBody.OutOfRange = true;
+                parkedBody.DestroyFrames = 11;
+                parkedBody.DistanceTimer = 0f;
+                Check(!InvokeDestroyPrefix(parkedItem), "re-parked starter item removal was not blocked");
+                Check(parkedBody.DistanceTimer > 1000f, "re-parked starter item did not park distance check timer");
+                Disarm();
+                Check(parkedBody.DistanceTimer == 0f, "Disarm without placement did not restore parked distance check timer");
+
+                // 4. No effect on other items.
+                armed = new ResolvedStart();
+                Captured.Clear();
+
+                var uncaptured = Item();
+                uncaptured.sold = true;
+                var uncapturedBody = Body(uncaptured);
+                uncapturedBody.OutOfRange = true;
+                uncapturedBody.DestroyFrames = 11;
+                uncapturedBody.DistanceTimer = 2f;
+                Check(InvokeDestroyPrefix(uncaptured), "uncaptured item removal was blocked");
+                Check(uncapturedBody.OutOfRange && uncapturedBody.DestroyFrames == 11 && uncapturedBody.DistanceTimer == 2f,
+                    "uncaptured item range state was modified");
+
+                var inRange = Item();
+                inRange.sold = true;
+                var inRangeBody = Body(inRange);
+                inRangeBody.OutOfRange = false;
+                inRangeBody.DestroyFrames = 0;
+                inRangeBody.DistanceTimer = 3f;
+                Captured.Add(inRange);
+                Check(InvokeDestroyPrefix(inRange), "in-range captured item removal was blocked");
+                Check(!inRangeBody.OutOfRange && inRangeBody.DestroyFrames == 0 && inRangeBody.DistanceTimer == 3f,
+                    "in-range captured item range state was modified");
+
+                var onBoat = Item();
+                onBoat.sold = true;
+                onBoat.currentWalkCol = new object();
+                var onBoatBody = Body(onBoat);
+                onBoatBody.OutOfRange = true;
+                onBoatBody.DestroyFrames = 5;
+                onBoatBody.DistanceTimer = 4f;
+                Captured.Add(onBoat);
+                Check(InvokeDestroyPrefix(onBoat), "embarked captured item removal was blocked");
+                Check(onBoatBody.OutOfRange && onBoatBody.DestroyFrames == 5 && onBoatBody.DistanceTimer == 4f,
+                    "embarked captured item range state was modified");
+            }
+            finally
+            {
+                Captured.Clear();
+                armed = savedArmed;
+                GameState.recovering = savedRecovering;
+                difficultyAdjustmentScope = savedScope;
+                rosterFinalized = savedRosterFinalized;
+            }
         }
     }
 }
