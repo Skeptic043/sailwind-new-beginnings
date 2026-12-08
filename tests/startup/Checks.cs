@@ -275,6 +275,7 @@ static class Checks
             ScrambledTargetFailureIsIncomplete,
             ScrambledCancellationNeverContinues,
             StartupShipyardCatalogSelectsNearestAndFallbacks,
+            FreeShipyardExitCleanup,
             MenuHideOwnership,
             CancelBeforeOwnership,
             PurchaseUiLostWarnsAndContinues,
@@ -1215,6 +1216,8 @@ static class Checks
         Check(!FixedStart.StartInFlight && !FixedStart.TryGetStartBlock(out _), "cancelled Scrambled start left a start block");
         f.Restored();
     }
+
+    static void FreeShipyardExitCleanup() => DischargeBoundary.DischargeChecks.Run(Check);
 
     static void StartupShipyardCatalogSelectsNearestAndFallbacks()
     {

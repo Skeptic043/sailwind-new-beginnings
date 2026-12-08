@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.4
+
+### Fixed
+
+- Pressing `Exit shipyard` while your boat is still moving into the free starting shipyard no longer leaves you stuck there
+- Leaving the free starting shipyard with RadFixes installed no longer keeps your boat immune to impact damage
+
 ## 1.9.3
 
 ### New

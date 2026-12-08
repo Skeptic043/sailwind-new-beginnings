@@ -211,10 +211,15 @@ namespace NewBeginnings
             }
         }
 
-        private static IEnumerator DestroyNextFrame(GameObject target)
+        // Coroutines started on the yard as it discharges run on the yard and
+        // stop if it is destroyed. The native release move finishes at once,
+        // but other mods start longer ones: RadFixes grants five seconds of
+        // impact immunity and would leave it on. Remove the yard after them.
+        private const float DischargeGraceSeconds = 10f;
+
+        private static IEnumerator DestroyAfterDischarge(GameObject target)
         {
-            yield return null;
-            yield return null;
+            yield return new WaitForSeconds(DischargeGraceSeconds);
             GameState.shipyardUpdatingOrder = false;
             if (target != null) Object.Destroy(target);
         }
@@ -274,13 +279,16 @@ namespace NewBeginnings
         {
             private static void Postfix(Shipyard __instance)
             {
-                if (!IsActiveYard(__instance)) return;
+                // Native DischargeShip ignores Exit while the boat is still
+                // moving into the yard, leaving the yard current and its UI
+                // open. Keep the visit, so a later Exit discharges normally.
+                if (!IsActiveYard(__instance) || ReferenceEquals(GameState.currentShipyard, __instance)) return;
                 if (previousCurrentBoat != null)
                     GameState.currentBoat = previousCurrentBoat;
                 activeYard = null;
                 previousCurrentBoat = null;
                 if (Plugin.Instance != null && __instance != null && __instance.gameObject != null)
-                    Plugin.Instance.StartCoroutine(DestroyNextFrame(__instance.gameObject));
+                    Plugin.Instance.StartCoroutine(DestroyAfterDischarge(__instance.gameObject));
             }
         }
     }
