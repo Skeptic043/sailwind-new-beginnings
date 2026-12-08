@@ -45,9 +45,10 @@ The command builds the production DLL and runs each suite in a separate process.
 | Cargo | Authored item geometry, layout, complete-roster fallback and distance-state handoff |
 | Startup | Ownership, cancellation, native grant continuation and moored/held routing |
 | Holds | Offshore hold persistence, save isolation and release when the player takes control |
-| Selection | Configuration reload, pools, exclusions, menu state and destination lifetime |
+| Selection | Configuration reload, pools, exclusions, menu state, named setup profiles and destination lifetime |
 | Berths | Fixed and surveyed placement, hull measurements, rope pairing and fallback behavior |
 | Moorings | Settled endpoint lengths, native reset timing, player adjustments and startup cancellation |
+| Scenarios | Scenario defaults and guarantees, random loadout rolls and open-water start picks |
 | Binding | Current Harmony target resolution and wrapper generation, with separate isolated detour checks |
 
 Each suite can also be run through its `tests/<suite>/Run.ps1` entry point. Their source files show which production files are compiled directly and which methods are extracted into controlled boundaries.
