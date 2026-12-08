@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.3
+
+### New
+
+- `Profiles` menu in the new-game menu to save your setup under a name and load or delete saved setups
+- Optional `ScenariosShareSetup` config setting so scenarios use your current setup instead of their own
+
 ## 1.9.2
 
 ### Fixed

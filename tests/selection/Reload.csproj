@@ -28,6 +28,8 @@
     <Compile Include="../../src/StartingOptionsConfig.cs" />
     <Compile Include="../../src/StartingOptions.cs" />
     <Compile Include="../../src/IndividualExclusions.cs" />
+    <Compile Include="../../src/SetupProfiles.cs" />
+    <Compile Include="ProfileChecks.cs" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="BepInEx">

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -6,7 +7,7 @@ using UnityEngine;
 
 namespace NewBeginnings
 {
-    [BepInPlugin(Id, "New Beginnings", "1.9.2")]
+    [BepInPlugin(Id, "New Beginnings", "1.9.3")]
     [BepInDependency(ScrambledSeasIntegration.Id, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.nandbrew.sailwinddifficulty", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
@@ -23,6 +24,7 @@ namespace NewBeginnings
         private readonly System.Collections.Generic.Dictionary<string, ScenarioProfile> profiles =
             new System.Collections.Generic.Dictionary<string, ScenarioProfile>(StringComparer.Ordinal);
         private ScenarioProfile activeProfile;
+        private SetupProfiles setupProfiles;
 
         internal static Plugin Instance { get; private set; }
         internal SelectionSettings MainSettings => selection.Settings;
@@ -46,6 +48,7 @@ namespace NewBeginnings
             {
                 selection = new SelectionConfig(Config);
                 startingOptions = new StartingOptionsConfig(Config);
+                setupProfiles = new SetupProfiles(System.IO.Path.Combine(Paths.ConfigPath, Id + ".profiles"));
                 harmony = new Harmony(Id);
                 harmony.PatchAll(typeof(Plugin).Assembly);
                 ScrambledSeasIntegration.Initialize(harmony);
@@ -104,13 +107,27 @@ namespace NewBeginnings
 
         // Rereads the scenario's own file, so hand edits made while the game
         // runs are picked up, then makes it the profile the menu edits.
+        // With ScenariosShareSetup on, the scenario uses and changes the main
+        // setup instead, and only its own rules are added.
         internal void ActivateScenario(Scenario scenario)
         {
             try
             {
-                if (!profiles.TryGetValue(scenario.Id, out var profile))
-                    profiles[scenario.Id] = profile = new ScenarioProfile(scenario, selection.Settings);
-                else profile.Reload(selection.Settings);
+                ScenarioProfile profile;
+                if (selection.Settings.ScenariosShareSetup)
+                {
+                    // Cannot fail, and sets the new rules after clearing the old.
+                    ClearScenarioRules();
+                    profile = new ScenarioProfile(scenario, selection, startingOptions, Config);
+                }
+                else
+                {
+                    if (!profiles.TryGetValue(scenario.Id, out profile))
+                        profiles[scenario.Id] = profile = new ScenarioProfile(scenario, selection.Settings);
+                    else profile.Reload(selection.Settings);
+                    // Only once the switch can no longer fail.
+                    ClearScenarioRules();
+                }
                 activeProfile = profile;
             }
             catch (Exception exception)
@@ -124,9 +141,61 @@ namespace NewBeginnings
         internal void DeactivateScenario()
         {
             if (activeProfile == null) return;
+            ClearScenarioRules();
             activeProfile = null;
             ProfileChanged?.Invoke();
         }
+
+        // A shared scenario sets its rules on the main settings; they are
+        // never saved, and leaving the scenario removes them.
+        private void ClearScenarioRules()
+        {
+            selection.Settings.PortlessOnly = false;
+            selection.Settings.ScenarioBoneIsle = false;
+        }
+
+        internal List<SetupProfile> ListSetupProfiles() => setupProfiles.List();
+        internal SetupProfile FindSetupProfile(string name) => setupProfiles.Find(name);
+
+        // Profiles are snapshots of your own setup; a scenario's setup can
+        // carry restrictions, so it can load a profile but not save one.
+        internal bool CanSaveSetupProfile => activeProfile == null;
+
+        internal SetupProfile SaveSetupProfile(string name)
+        {
+            if (!CanSaveSetupProfile) throw new InvalidOperationException("Profiles can't be saved from a scenario.");
+            // Write the current choices first, so the snapshot matches the menu.
+            SaveSelection();
+            SaveStartingOptions();
+            return setupProfiles.Save(name, Config);
+        }
+
+        // Copies the profile onto the current setup: a scenario's own file,
+        // or the main file (also when a scenario shares it), then rereads it
+        // so the menu and the next start use it.
+        internal void LoadSetupProfile(SetupProfile profile)
+        {
+            var target = activeProfile?.File ?? Config;
+            var saveOnSet = target.SaveOnConfigSet;
+            WriteConfig(() =>
+            {
+                target.SaveOnConfigSet = false;
+                try
+                {
+                    setupProfiles.Load(profile, target);
+                    target.Save();
+                }
+                finally { target.SaveOnConfigSet = saveOnSet; }
+            });
+            if (activeProfile != null && !activeProfile.Shared)
+            {
+                activeProfile.Reload(selection.Settings);
+                SettingsReloaded?.Invoke();
+            }
+            else ReloadSettings();
+        }
+
+        internal void DeleteSetupProfile(SetupProfile profile) => setupProfiles.Delete(profile);
 
         // Each entry assignment raises SettingChanged synchronously. Our own
         // saves assign entries one by one from settings already in memory, so
@@ -154,6 +223,9 @@ namespace NewBeginnings
             {
                 selection.Read();
                 startingOptions.Read();
+                // A changed ScenariosShareSetup applies to the open scenario now.
+                if (activeProfile != null && activeProfile.Shared != selection.Settings.ScenariosShareSetup)
+                    ActivateScenario(activeProfile.Scenario);
                 SettingsReloaded?.Invoke();
             }
             catch (Exception exception)

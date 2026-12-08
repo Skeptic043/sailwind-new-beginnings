@@ -151,13 +151,25 @@ namespace NewBeginnings
         }
     }
 
-    // One scenario's own saved choices, in a file beside the main configuration.
+    // One scenario's own saved choices, in a file beside the main configuration,
+    // or the main setup itself when scenarios share it.
     internal sealed class ScenarioProfile
     {
         internal readonly Scenario Scenario;
         internal readonly ConfigFile File;
         internal readonly SelectionConfig Selection;
         internal readonly StartingOptionsConfig Options;
+        internal readonly bool Shared;
+
+        internal ScenarioProfile(Scenario scenario, SelectionConfig main, StartingOptionsConfig mainOptions, ConfigFile mainFile)
+        {
+            Scenario = scenario;
+            File = mainFile;
+            Selection = main;
+            Options = mainOptions;
+            Shared = true;
+            UseSpoilers(main.Settings);
+        }
 
         internal ScenarioProfile(Scenario scenario, SelectionSettings main)
         {
@@ -186,13 +198,17 @@ namespace NewBeginnings
         }
 
         // Spoiler choices belong to the main file; a scenario follows them.
+        // Its own rules are set beside them and never saved.
         private void UseSpoilers(SelectionSettings main)
         {
             var selection = Selection.Settings;
             selection.EnablePirateIsland = main.EnablePirateIsland;
             selection.EnableSaffronIsland = main.EnableSaffronIsland;
-            selection.EnableBoneIsle = main.EnableBoneIsle || Scenario.AllowBoneIsle;
+            selection.EnableBoneIsle = main.EnableBoneIsle;
             selection.EnableChronos = main.EnableChronos;
+            // A shared setup keeps your own port, and a Bone Isle chosen only
+            // through this rule would be saved as your normal start.
+            selection.ScenarioBoneIsle = Scenario.AllowBoneIsle && !Shared;
             selection.PortlessOnly = Scenario.Portless;
         }
     }

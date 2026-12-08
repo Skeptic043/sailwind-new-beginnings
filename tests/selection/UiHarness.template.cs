@@ -119,7 +119,25 @@ class UiHarness
     bool picking;
     bool? lastReplaceSetting;
     MenuUiButton scenariosButton = new(), menuSwitchButton = new();
+    static bool SharedScenarioSetup => false;
+    static string ScenariosDescription() => "Scenarios";
+    // The profiles page is covered in game and by the profile storage checks;
+    // here only whether it counts as editing and when the menu closes it.
+    sealed class ProfilesDouble
+    {
+        internal bool IsOpen;
+        internal int Refreshes;
+        internal void Close() => IsOpen = false;
+        internal void Refresh() => Refreshes++;
+    }
+
+    ProfilesDouble profiles = new();
     void ClosePicker() => picking = false;
+    void RefreshPicker()
+    {
+    }
+
+    MenuUiButton nativeScenarios = new();
     void PlaceNativeButtons(bool visible)
     {
     }
@@ -221,9 +239,11 @@ class UiHarness
             ui.OpenEditor(false);
             check(ui.editing, "fixture did not open the exclusion editor");
             ui.editorDraft.SetPortExcluded(new PortChoice { Key = "pending", IdentityName = "pending" }, true);
+            ui.profiles.IsOpen = true;
+            check(ui.EditingAny, "an open profiles page must count as editing, so Continue waits for it");
             FixedStart.Active = false;
             ui.OnSettingsReloaded();
-            check(!ui.startingOptions.IsOpen && !ui.editing, "turning replacement off must close open New Beginnings editors");
+            check(!ui.startingOptions.IsOpen && !ui.editing && !ui.profiles.IsOpen, "turning replacement off must close open New Beginnings editors");
             check(!ui.individualExclusions.IsPortExcluded(new PortChoice { Key = "pending", IdentityName = "pending" }), "turning replacement off saved a pending exclusion edit");
             check(ui.mainControls.All(control => !control.active) && NativeMenuState.Restores == 1, "turning replacement off must hide our controls and restore the native panel");
             check(!ui.UpdateReplacement() && NativeMenuState.Restores == 1, "an unchanged off setting restored the native panel again");

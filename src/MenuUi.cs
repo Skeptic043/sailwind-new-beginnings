@@ -92,6 +92,7 @@ namespace NewBeginnings
         private MenuUiButton editorNext;
         private MenuUiButton editorClear;
         private StartingOptionsUi startingOptions;
+        private ProfilesUi profiles;
         private MenuUiButton scenariosButton;
         private MenuUiButton menuSwitchButton;
         private MenuUiButton nativeScenarios;
@@ -99,6 +100,7 @@ namespace NewBeginnings
         private GameObject pickerRoot;
         private TextMesh pickerName;
         private TextMesh pickerDescription;
+        private MenuUiButton chooseScenario;
         private bool picking;
         private bool pickerFromNative;
         private bool? lastReplaceSetting;
@@ -106,7 +108,8 @@ namespace NewBeginnings
         private float frontSign = -1f;
         private float parchmentDepth;
         private static int pickerIndex;
-        private bool EditingAny => editing || picking || startingOptions != null && startingOptions.IsOpen;
+        private bool EditingAny => editing || picking || startingOptions != null && startingOptions.IsOpen ||
+            profiles != null && profiles.IsOpen;
         private bool editing;
         private bool editingBoats;
         private bool confirmWasActive;
@@ -202,6 +205,7 @@ namespace NewBeginnings
                 BuildPicker(choiceRoot);
                 BuildNativeButtons(choiceRoot);
                 startingOptions = StartingOptionsUi.Create(this, choiceRoot);
+                profiles = ProfilesUi.Create(this, choiceRoot);
                 built = true;
             }
             // Sailwind's own panel is left untouched until it opens (OnEnable),
@@ -224,6 +228,7 @@ namespace NewBeginnings
                 if (editing) CloseEditor();
                 if (picking) ClosePicker();
                 startingOptions?.Close(false);
+                profiles?.Close();
             }
             foreach (var control in mainControls) control.SetActive(replace);
             if (!replace)
@@ -251,6 +256,7 @@ namespace NewBeginnings
             settings = plugin.Settings;
             individualExclusions = plugin.Exclusions;
             ApplyMenuMode();
+            profiles?.Refresh();
         }
 
         private void OnEnable()
@@ -291,6 +297,7 @@ namespace NewBeginnings
             if (editing) CloseEditor();
             if (picking) ClosePicker();
             startingOptions?.Close(false);
+            profiles?.Close();
         }
 
         // Settings changed outside the menu: an open panel reloads from the saved values and discards its pending edits.
@@ -310,6 +317,9 @@ namespace NewBeginnings
             if (!UpdateReplacement()) return;
             HideNativeRegionChoice();
             startingOptions?.ApplyExternalChange();
+            profiles?.Refresh();
+            nativeScenarios.description = ScenariosDescription();
+            if (picking) RefreshPicker();
             RefreshCatalog();
         }
 
@@ -479,7 +489,8 @@ namespace NewBeginnings
             // shorter sheet backs the selectors, leaving native actions below.
             if (panel != null)
             {
-                var optionsOpen = startingOptions != null && startingOptions.IsOpen;
+                var optionsOpen = startingOptions != null && startingOptions.IsOpen ||
+                    profiles != null && profiles.IsOpen;
                 // Reassert the backing on every refresh, including first open
                 // after other menu initialization has changed its transform.
                 panel.localPosition = new Vector3(MenuX(0f),
@@ -585,10 +596,13 @@ namespace NewBeginnings
                     sizeX[i], 0f, .55f, .44f,
                     () => ToggleBoatSize(SizeOrder[index]));
             }
-            var options = MakeButton(root, "Starting options", 0f, -.40f, 1.65f, .52f,
+            var options = MakeButton(root, "Starting options", -.37f, -.40f, 1.0f, .52f,
                 () => startingOptions?.Open());
             SetButtonText(options, "Starting options...");
             options.description = "Starting money, reputation, equipment and spawn settings.";
+            var profilesButton = MakeButton(root, "Profiles", .54f, -.40f, .66f, .52f,
+                () => profiles?.Open());
+            profilesButton.description = "Save your setup under a name, or load a saved one.";
             scenariosButton = MakeButton(root, "Scenarios", -1.40f, -.40f, .90f, .52f, () =>
             {
                 var plugin = Plugin.Instance;
@@ -676,7 +690,6 @@ namespace NewBeginnings
         private void BuildNativeButtons(Transform root)
         {
             nativeScenarios = MakeButton(root, "Native scenarios", 0f, 0f, .90f, .52f, () => OpenPicker(fromNative: true));
-            nativeScenarios.description = "Preset starts with their own rules. Each keeps its own settings.";
             nativeSwitch = MakeButton(root, "Native switch", 0f, 0f, .90f, .52f, () =>
             {
                 if (Plugin.Instance != null) Plugin.Instance.NativeMenu = false;
@@ -694,6 +707,7 @@ namespace NewBeginnings
 
         private void PlaceNativeButtons(bool visible)
         {
+            nativeScenarios.description = ScenariosDescription();
             PlaceNativeButton(nativeScenarios, -1.25f, visible);
             PlaceNativeButton(nativeSwitch, 1.25f, visible);
         }
@@ -745,14 +759,13 @@ namespace NewBeginnings
             SetButtonText(next, ">");
             pickerName = MakeLabel(page, "Scenario name", "", 0f, .45f, .014f);
             pickerDescription = MakeLabel(page, "Scenario description", "", 0f, .10f, .0095f);
-            var choose = MakeButton(page, "Choose scenario", -.55f, -.62f, .95f, .58f, () =>
+            chooseScenario = MakeButton(page, "Choose scenario", -.55f, -.62f, .95f, .58f, () =>
             {
                 var chosen = Scenarios.All[pickerIndex];
                 ClosePicker();
                 Plugin.Instance?.ActivateScenario(chosen);
             });
-            SetButtonText(choose, "Continue");
-            choose.description = "Review and change this scenario's start. Your changes are kept for this scenario only.";
+            SetButtonText(chooseScenario, "Continue");
             var back = MakeButton(page, "Leave scenario picker", .55f, -.62f, .82f, .58f, () =>
             {
                 ClosePicker();
@@ -765,13 +778,18 @@ namespace NewBeginnings
             SetButtonText(back, "Back");
         }
 
+        private static bool SharedScenarioSetup => Plugin.Instance?.MainSettings.ScenariosShareSetup == true;
+
+        private static string ScenariosDescription() => SharedScenarioSetup
+            ? "Preset starts with their own rules, using your current setup."
+            : "Preset starts with their own rules. Each keeps its own settings.";
+
         private void OpenPicker() => OpenPicker(false);
 
         private void OpenPicker(bool fromNative)
         {
             var plugin = Plugin.Instance;
-            if (plugin == null || pickerRoot == null || picking || editing ||
-                startingOptions != null && startingOptions.IsOpen) return;
+            if (plugin == null || pickerRoot == null || EditingAny) return;
             pickerFromNative = fromNative;
             plugin.NativeMenu = false;
             if (!UpdateReplacement()) return;
@@ -804,6 +822,9 @@ namespace NewBeginnings
             var scenario = Scenarios.All[pickerIndex];
             pickerName.text = scenario.Name;
             pickerDescription.text = Wrap(scenario.Description, 46);
+            chooseScenario.description = SharedScenarioSetup
+                ? "Review this scenario's start. It uses and changes your own setup."
+                : "Review and change this scenario's start. Your changes are kept for this scenario only.";
         }
 
         // TextMesh has no word wrap.
@@ -1222,8 +1243,9 @@ namespace NewBeginnings
             SetButtonText(randomPort, settings.RandomPort ? "Random Port: ON" : "Random Port: OFF");
             var scenario = Plugin.Instance?.ActiveScenario;
             SetButtonText(scenariosButton, scenario != null ? "Leave scenario" : "Scenarios");
-            scenariosButton.description = scenario != null ? "Return to your own New Beginnings start. This scenario's settings are kept." :
-                "Preset starts with their own rules. Each keeps its own settings.";
+            scenariosButton.description = scenario == null ? ScenariosDescription() : SharedScenarioSetup
+                ? "Return to your own New Beginnings start without this scenario's rules."
+                : "Return to your own New Beginnings start. This scenario's settings are kept.";
             SetButtonText(menuSwitchButton, "Sailwind menu");
             // A scenario is left with its own button; the switch belongs to your own start.
             SetButtonVisible(menuSwitchButton, !EditingAny && scenario == null);

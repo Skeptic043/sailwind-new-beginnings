@@ -37,7 +37,7 @@ Bone Isle, Chronos, Eleann Island and Saffron Island can be enabled in the `Spaw
 
 ## Scenarios
 
-`Scenarios` in the new-game menu offers preset starts with their own rules. Pick one and press `Continue` to review its port, boat and starting options, then press `Continue` again to set sail. Any changes you make are kept for that scenario only.
+`Scenarios` in the new-game menu offers preset starts with their own rules. Pick one and press `Continue` to review its port, boat and starting options, then press `Continue` again to set sail. Any changes you make are kept for that scenario only, unless you turn on `ScenariosShareSetup` in the configuration, which makes scenarios use and change your normal setup so entering one keeps your current loadout. The scenario's own rules, such as starting at sea or on an island without a port, still apply either way.
 
 - **Shipwrecked:** a random island without a port, with a badly damaged boat and a bucket to bail it.
 - **Fisherman's Luck:** a small boat with a fishing rod, hooks, a barrel of water and a compass, but no food or money.
@@ -47,9 +47,13 @@ Bone Isle, Chronos, Eleann Island and Saffron Island can be enabled in the `Spaw
 - **Boned:** a survival start with a small boat, one large bottle of water, one uncooked eel and no money.
 - **Good Luck:** a completely random open-ocean start more than 3 degrees from any land.
 
+## Profiles
+
+`Profiles` in the new-game menu saves your whole setup under a name, including port and boat choices, exclusions, money, reputation, items and the `Spawn` and `Mods` tab options, so you can swap between something like a real loadout and a testing one. Type a name and press `Save` to keep your current setup, or select a saved profile and press `Load` to replace your current setup with it. Saving under an existing name and deleting a profile each ask for a second click. You can load a profile into a scenario to use its setup there, but profiles are only saved from your normal setup.
+
 ## Configuration
 
-The new-game menu saves choices, exclusions and starting options in `BepInEx/config/com.skeptic043.sailwind.newbeginnings.cfg`, and each scenario's settings in its own file under `BepInEx/config/com.skeptic043.sailwind.newbeginnings.scenarios`. After launching once, you can also change settings in that file or in game using [BepInEx Configuration Manager](https://github.com/BepInEx/BepInEx.ConfigurationManager).
+The new-game menu saves choices, exclusions and starting options in `BepInEx/config/com.skeptic043.sailwind.newbeginnings.cfg`, each scenario's settings in its own file under `BepInEx/config/com.skeptic043.sailwind.newbeginnings.scenarios`, and each profile in its own file under `BepInEx/config/com.skeptic043.sailwind.newbeginnings.profiles`. After launching once, you can also change settings in that file or in game using [BepInEx Configuration Manager](https://github.com/BepInEx/BepInEx.ConfigurationManager).
 
 ## Compatibility and limitations
 

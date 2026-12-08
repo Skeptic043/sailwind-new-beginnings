@@ -488,7 +488,7 @@ namespace NewBeginnings
         internal IEnumerable<PortChoice> VisiblePorts(SelectionSettings settings) => Ports.Where(item =>
             item.Hidden != HiddenSite.Pirate || settings.EnablePirateIsland).Where(item =>
             item.Hidden != HiddenSite.Saffron || settings.EnableSaffronIsland).Where(item =>
-            item.Hidden != HiddenSite.BoneIsle || settings.EnableBoneIsle).Where(item =>
+            item.Hidden != HiddenSite.BoneIsle || settings.EnableBoneIsle || settings.ScenarioBoneIsle).Where(item =>
             !KnownSites.IsChronos(item) || settings.EnableChronos);
 
         internal bool TryChoose(SelectionSettings settings,
@@ -586,6 +586,8 @@ namespace NewBeginnings
     {
         // Off leaves Sailwind's own new-game menu and start untouched.
         internal bool ReplaceNewGameMenu { get; set; } = true;
+        // Main file only: scenarios use and change this setup instead of their own.
+        internal bool ScenariosShareSetup { get; set; }
         internal bool RandomPort { get; set; }
         // The two shipyard filters are opposites: turning one on turns the
         // other off, so at most one applies.
@@ -605,6 +607,8 @@ namespace NewBeginnings
         internal bool ItemsOnBoat { get; set; } = true;
         // Set by a scenario, never saved: Random Port picks only sites without a Port.
         internal bool PortlessOnly { get; set; }
+        // Set by a scenario, never saved: Bone Isle is available whatever the spoiler setting.
+        internal bool ScenarioBoneIsle { get; set; }
         internal bool RandomBoat { get; set; }
         internal int PortIndex { get; set; }
         internal string DestinationKey { get; set; }

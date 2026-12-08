@@ -52,6 +52,12 @@ plugin_members = '\n'.join([
     block(plugin, 'private void OnConfigSettingChanged('),
     block(plugin, 'private void ReloadSettings()'),
     block(plugin, 'internal void ReloadConfigFile()'),
+    statement(plugin, 'internal List<SetupProfile> ListSetupProfiles()'),
+    statement(plugin, 'internal SetupProfile FindSetupProfile('),
+    statement(plugin, 'internal bool CanSaveSetupProfile'),
+    block(plugin, 'internal SetupProfile SaveSetupProfile('),
+    block(plugin, 'internal void LoadSetupProfile('),
+    statement(plugin, 'internal void DeleteSetupProfile('),
 ])
 menu_reload = block(menu, 'private void OnSettingsReloaded()')
 options_reload = block(options_ui, 'internal void ApplyExternalChange()')
@@ -112,6 +118,11 @@ internal void Back() { IsOpen = false; draft = null; }
 internal sealed class MenuUiDouble {
 internal bool built = true; internal SelectionSettings settings; internal bool editing; internal bool? lastReplaceSetting;
 internal IndividualExclusions individualExclusions, editorDraft; internal StartingOptionsUiDouble startingOptions; internal int Refreshes;
+internal sealed class ProfilesDouble { internal int Refreshes; internal void Refresh() => Refreshes++; }
+internal ProfilesDouble profiles = new ProfilesDouble();
+internal sealed class DescribedDouble { internal string description; }
+internal DescribedDouble nativeScenarios = new DescribedDouble(); internal bool picking;
+private void RefreshPicker() { } private static string ScenariosDescription() => "Scenarios";
 private void RefreshCatalog() => Refreshes++;
 private bool UpdateReplacement() => true; private void HideNativeRegionChoice() { }
 internal void Reloaded() => OnSettingsReloaded();

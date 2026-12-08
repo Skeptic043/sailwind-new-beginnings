@@ -19,11 +19,13 @@ namespace NewBeginnings
         internal ConfigFile Config;
         private SelectionConfig selection;
         private StartingOptionsConfig startingOptions;
+        private SetupProfiles setupProfiles;
         internal readonly List<string> Warnings = new List<string>();
         internal readonly List<string> Errors = new List<string>();
         internal int ReloadEvents;
         // Scenario profiles live in game; this boundary always edits the main profile.
-        private sealed class ProfileStub { internal SelectionConfig Selection = null; internal StartingOptionsConfig Options = null; }
+        private sealed class ProfileStub { internal SelectionConfig Selection = null; internal StartingOptionsConfig Options = null; internal bool Shared = false; internal ScenarioStub Scenario = null; internal ConfigFile File = null; internal void Reload(SelectionSettings main) { } }
+        private void ActivateScenario(ScenarioStub scenario) { }
         private ProfileStub activeProfile = null;
         internal sealed class ScenarioStub { internal string Name; internal bool AtSea; }
         internal ScenarioStub ActiveScenario => null;
@@ -50,6 +52,7 @@ namespace NewBeginnings
             plugin.Config = new ConfigFile(path, false);
             plugin.selection = new SelectionConfig(plugin.Config);
             plugin.startingOptions = new StartingOptionsConfig(plugin.Config);
+            plugin.setupProfiles = new SetupProfiles(path + ".profiles");
             plugin.Config.SettingChanged += plugin.OnConfigSettingChanged;
             plugin.SettingsReloaded += () => plugin.ReloadEvents++;
             return plugin;
@@ -93,6 +96,7 @@ internal static class Checks
                 ChronosPoolReload,
                 SpoilerDrawer,
                 () => SecretIslandChecks.Run(NewPath("secret-group"), Check),
+                () => ProfileChecks.Run(NewPath("profiles"), Check),
             };
             // --only Name runs one group, so a negative control can show its targeted failure.
             var only = Array.IndexOf(args, "--only")is var at && at >= 0 ? args[at + 1] : null;

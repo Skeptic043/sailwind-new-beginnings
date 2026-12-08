@@ -6,6 +6,7 @@ namespace NewBeginnings
     {
         private readonly ConfigFile file;
         private readonly ConfigEntry<bool> replaceNewGameMenu;
+        private readonly ConfigEntry<bool> scenariosShareSetup;
         private readonly ConfigEntry<int> lastPort;
         private readonly ConfigEntry<string> lastDestination;
         private readonly ConfigEntry<bool> randomPort;
@@ -48,6 +49,9 @@ namespace NewBeginnings
             if (!scenario)
                 replaceNewGameMenu = file.Bind("General", "ReplaceNewGameMenu", true,
                     "Use New Beginnings' port and boat selection for new games. Turn off to open Sailwind's regular new-game menu first; your New Beginnings choices are kept, and the menu can still switch between the two.");
+            if (!scenario)
+                scenariosShareSetup = file.Bind("General", "ScenariosShareSetup", false,
+                    "Scenarios use and change your normal New Beginnings setup (port, boat, money, reputation, items and exclusions), so entering a scenario keeps your current loadout. The scenario's own rules, such as starting at sea or on an island without a port, still apply. Turn off to give each scenario its own saved setup.");
             lastPort = file.Bind("Selection", "LastSelectedPort", 2,
                 "Last manually selected port index. Default: Neverdin.");
             lastDestination = file.Bind("Selection", "LastSelectedDestination", "",
@@ -123,6 +127,12 @@ namespace NewBeginnings
                 shipyardPortsOnly.Value = false;
         }
 
+        // Spoiler reveals belong to the main file for every setup, so profiles
+        // and scenarios never carry their own copy.
+        internal static bool IsSpoilerSetting(ConfigDefinition definition) =>
+            definition.Section == "Spoilers" ||
+            definition.Section == "Random Port Pools" && definition.Key == "Chronos";
+
         private static ConfigDescription Hidden(string description) => new ConfigDescription(description, null,
             new ConfigurationManagerAttributes { Browsable = false });
 
@@ -134,6 +144,7 @@ namespace NewBeginnings
             warnings.Begin();
             // Read only: the menu's switch lasts for one opening and never saves it.
             Settings.ReplaceNewGameMenu = replaceNewGameMenu?.Value ?? true;
+            Settings.ScenariosShareSetup = scenariosShareSetup?.Value ?? false;
             Settings.PortIndex = lastPort.Value;
             Settings.DestinationKey = lastDestination.Value ?? "";
             Settings.RandomPort = randomPort.Value;
