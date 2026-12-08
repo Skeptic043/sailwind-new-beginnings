@@ -61,6 +61,12 @@ namespace NewBeginnings
         internal static bool TryEmbarkAndPosition(BoatSpace space, ShipItem item, ItemRigidbody body, Vector3 pos, Quaternion rot) => true;
     }
 
+    // The free starting shipyard's hold on supply placement.
+    internal static class StartupShipyard
+    {
+        public static bool HoldsSupplies;
+    }
+
     internal class Plugin
     {
         public static Plugin Instance = new();
@@ -139,6 +145,11 @@ namespace NewBeginnings
         static readonly HashSet<ShipItem> DifficultyRemovalRequests = new();
         static readonly HashSet<ItemRigidbody> ParkedBodies = new();
         static bool placementClaimed, standardSuppliesSuppressed, rosterFinalized;
+        static bool difficultyAdjustmentFailed, difficultyAdjustmentCompleted, nativeStarterCompleted;
+        static int difficultyRemovalsApplied;
+        static readonly Field RegisteredField = new();
+        static void ReconcileDifficultyRemovals() { }
+        static void RemoveIntentionalScrambledSeasMap() { }
         static string placementStage;
         sealed class Field
         {

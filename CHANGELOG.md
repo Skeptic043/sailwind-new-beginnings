@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.5
+
+### Changed
+
+- The free starting shipyard opens a few seconds after you arrive, and your starting supplies are placed a moment after you leave it
+
+### Fixed
+
+- Starting with no supplies selected no longer warns that your starter supplies could not be confirmed
+
 ## 1.9.4
 
 ### Fixed

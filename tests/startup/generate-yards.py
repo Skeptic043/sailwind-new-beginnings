@@ -50,6 +50,7 @@ public class Transform : Object { }
 public class Shipyard : Object { public GameObject gameObject = new GameObject(); }
 public sealed class WaitForSeconds { public readonly float Seconds; public WaitForSeconds(float seconds) => Seconds = seconds; }
 public static class GameState { public static Shipyard currentShipyard; public static Transform currentBoat; public static bool shipyardUpdatingOrder; }
+public static class Time { public static float realtimeSinceStartup; }
 internal sealed class Plugin
 {
     internal static Plugin Instance = new Plugin();
@@ -60,10 +61,16 @@ internal static class StartupShipyard
 {
     internal static Shipyard activeYard;
     internal static Transform previousCurrentBoat;
+    internal static bool IsPending;
     internal static void Discharged(Shipyard yard) => Postfix(yard);
 '''
 d += statement(yard, 'internal static bool IsActiveYard(') + '\n'
 d += statement(yard, 'private const float DischargeGraceSeconds') + '\n'
+d += statement(yard, 'private const float SupplyHoldSeconds') + '\n'
+d += statement(yard, 'private static float releasedAt') + '\n'
+d += statement(yard, 'internal static bool IsOpen =>') + '\n'
+d += statement(yard, 'internal static bool IsPendingOrOpen =>') + '\n'
+d += statement(yard, 'internal static bool HoldsSupplies =>') + '\n'
 d += block(yard, 'private static IEnumerator DestroyAfterDischarge(') + '\n'
 d += block(yard, 'private static void Postfix(Shipyard __instance)\n') + '\n}\n}\n'
 (here / 'Discharge.generated.cs').write_text(d)

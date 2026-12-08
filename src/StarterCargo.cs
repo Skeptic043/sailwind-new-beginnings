@@ -101,7 +101,6 @@ namespace NewBeginnings
 
         private static ResolvedStart armed;
         private static float readyAt = -1f;
-        private static float cupProtectionEndsAt;
         private static bool wrapperObserved;
         private static bool placementClaimed;
         private static bool fallbackScheduled;
@@ -110,7 +109,6 @@ namespace NewBeginnings
         {
             Disarm();
             armed = selected;
-            cupProtectionEndsAt = Time.realtimeSinceStartup + 90f;
             placementStage = "waiting for native gameplay";
             foreach (var item in CollectItems(selected.StarterSet.transform))
                 Capture(item);
@@ -124,7 +122,6 @@ namespace NewBeginnings
             armed = null;
             placementStage = null;
             readyAt = -1f;
-            cupProtectionEndsAt = 0f;
             wrapperObserved = false;
             placementClaimed = false;
             fallbackScheduled = false;
@@ -175,7 +172,7 @@ namespace NewBeginnings
                     Disarm();
                 return;
             }
-            if (selected.ItemsOnBoat && StartupShipyard.IsPendingOrOpen)
+            if (StartupShipyard.HoldsSupplies)
             {
                 readyAt = -1f;
                 return;
@@ -417,6 +414,15 @@ namespace NewBeginnings
             {
                 foreach (var item in CollectItems(selected.StarterSet.transform))
                     Capture(item);
+                // Supplies follow the free starting shipyard, which moves and
+                // refits the boat, and wait a moment after it closes.
+                if (StartupShipyard.HoldsSupplies)
+                {
+                    deadline = Time.realtimeSinceStartup + 30f;
+                    lastReason = placementStage = "waiting for the free starting shipyard";
+                    yield return null;
+                    continue;
+                }
                 var nativeReady = NativeItemsReady(out lastReason);
                 if (nativeReady)
                     nativeReady = AdditionalEquipment.TryPack(selected, PreparePackedItem, out lastReason);
@@ -461,26 +467,6 @@ namespace NewBeginnings
                 FailAndDisarm(Time.realtimeSinceStartup >= deadline ?
                     $"setup did not complete within 30 seconds ({lastReason}); live items: {CountLive()}/{Captured.Count}" :
                     "the selected new-game state changed before placement completed: " + placementStage);
-            }
-        }
-
-        // Native Mug.Update can spill before the captured starter set has
-        // reached the selected dock. Preserve that existing liquid only for
-        // this bounded setup; never refill a cup or change its liquid fields.
-        [HarmonyPatch(typeof(Mug), "Spill")]
-        private static class ProtectStarterCupLiquidPatch
-        {
-            private static bool Prefix(Mug __instance)
-            {
-                if (armed == null || __instance == null) return true;
-                var item = __instance.GetComponent<ShipItemBottle>();
-                if (item == null || !Captured.Contains(item)) return true;
-                if (item.held != null)
-                {
-                    ReleaseForCupPickup();
-                    return true;
-                }
-                return GameState.currentlyLoading || Time.realtimeSinceStartup >= cupProtectionEndsAt;
             }
         }
 
@@ -699,8 +685,11 @@ namespace NewBeginnings
                 reason = "waiting for the exact Difficulty-requested native item removals to finish";
                 return false;
             }
-            if (Captured.Count == 0 && nativeStarterCompleted && (standardSuppliesSuppressed ||
-                difficultyAdjustmentCompleted && difficultyRemovalsApplied > 0))
+            // Excluded standard supplies were removed before native setup began,
+            // so an empty set needs nothing from it; another mod's wrapper can
+            // keep that coroutine from ever finishing.
+            if (Captured.Count == 0 && (standardSuppliesSuppressed ||
+                nativeStarterCompleted && difficultyAdjustmentCompleted && difficultyRemovalsApplied > 0))
                 return true;
             if (Captured.Count == 0 || RegisteredField == null)
             {

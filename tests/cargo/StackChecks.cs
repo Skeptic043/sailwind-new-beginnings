@@ -423,6 +423,40 @@ namespace NewBeginnings
             RunSupplyPriorityChecks(true);
             RunSupplyPriorityChecks(false, true);
             RunPartialSupportChecks();
+            RunShipyardHoldChecks();
+            RunEmptyRosterChecks();
+        }
+
+        // Supplies are placed only after the free starting shipyard and its
+        // short hold, and the wait never counts toward the setup deadline.
+        static void RunShipyardHoldChecks()
+        {
+            Reset();
+            AddItem(Crate());
+            StartupShipyard.HoldsSupplies = true;
+            var operation = PlaceCapturedCore(armed);
+            for (var frame = 0; frame < 100; frame++)
+            {
+                Check(operation.MoveNext(), "supply setup gave up while the free shipyard held it");
+                Time.realtimeSinceStartup += 1f;
+            }
+            Check(ItemRigidbody.Moved.Count == 0 && Plugin.Instance.Failures == 0, "supplies were placed while the free shipyard held them");
+            StartupShipyard.HoldsSupplies = false;
+            while (operation.MoveNext()) Time.realtimeSinceStartup += .02f;
+            Check(ItemRigidbody.Moved.Count == 1 && Plugin.Instance.Failures == 0, "supplies were not placed after the free shipyard released them");
+        }
+
+        // Excluded standard supplies leave nothing to place. Another mod's
+        // starter wrapper can keep the native coroutine from finishing.
+        static void RunEmptyRosterChecks()
+        {
+            Captured.Clear();
+            standardSuppliesSuppressed = true;
+            nativeStarterCompleted = false;
+            Check(ProductionNativeItemsReady(out var reason) && reason == null,
+                "an empty roster after excluded standard supplies waited for the native starter coroutine: " + reason);
+            standardSuppliesSuppressed = false;
+            Check(!ProductionNativeItemsReady(out _), "an unexplained empty roster was accepted");
         }
     }
 }
