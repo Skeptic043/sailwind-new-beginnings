@@ -16,7 +16,7 @@ namespace NewBeginnings
         private const float AuxiliaryWaitTimeout = 5f;
         // Let the world settle before the yard opens, and the released boat
         // settle before the starter supplies are placed.
-        private const float OpenHoldSeconds = 3f;
+        private const float OpenHoldSeconds = 1f;
         private const float SupplyHoldSeconds = 2.5f;
         private static readonly FieldInfo BoatsInTriggerField =
             AccessTools.Field(typeof(Shipyard), "boatsInTrigger");

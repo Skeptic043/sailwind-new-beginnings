@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.6
+
+### Changed
+
+- The free starting shipyard opens sooner after you arrive
+
 ## 1.9.5
 
 ### Changed
