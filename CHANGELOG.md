@@ -1,40 +1,21 @@
 # Changelog
 
-## 1.9.6
+## 1.10.0
+
+### New
+
+- Added `Profiles` which let you save and switch between premade loadouts. Profiles also save your [Sailwind Difficulty](https://github.com/NANDbrew/SailwindDifficulty) and [Scrambled Seas](https://github.com/NANDbrew/scrambled-seas) settings
 
 ### Changed
 
-- The free starting shipyard opens sooner after you arrive
-
-## 1.9.5
-
-### Changed
-
-- The free starting shipyard opens a few seconds after you arrive, and your starting supplies are placed a moment after you leave it
-
-### Fixed
-
-- Starting with no supplies selected no longer warns that your starter supplies could not be confirmed
-
-## 1.9.4
+- Scenarios now share settings with the normal menu. Previously, scenarios had their own saved settings.
 
 ### Fixed
 
 - Pressing `Exit shipyard` while your boat is still moving into the free starting shipyard no longer leaves you stuck there
-- Leaving the free starting shipyard with RadFixes installed no longer keeps your boat immune to impact damage
-
-## 1.9.3
-
-### New
-
-- `Profiles` menu in the new-game menu to save your setup under a name and load or delete saved setups
-- Optional `ScenariosShareSetup` config setting so scenarios use your current setup instead of their own
-
-## 1.9.2
-
-### Fixed
-
-- Starter supplies no longer flood the log while you're in the starting shipyard
+- The free starting shipyard waits until you unpause before opening
+- Leaving the free starting shipyard with [RadFixes](https://github.com/bryon82/SailwindRadFixes) installed no longer keeps your boat immune to impact damage
+- Starter supplies no longer flood the log while the shipyard is open or trigger a warning when you start without supplies
 
 ## 1.9.1
 

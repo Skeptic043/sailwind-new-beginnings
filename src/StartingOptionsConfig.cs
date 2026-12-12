@@ -78,21 +78,28 @@ namespace NewBeginnings
 
         // Startup and live reloads (Configuration Manager or a reread file) share
         // this read, so validation, fallbacks and warnings are identical.
-        internal void Read()
+        internal void Read(Scenario preserve = null)
         {
             warnings.Begin();
-            for (var i = 0; i < currencies.Length; i++)
+            if (preserve?.NoMoney != true)
             {
-                Settings.CurrencyOverrides[i] = null;
-                if (string.IsNullOrWhiteSpace(currencies[i].Value)) continue;
-                if (int.TryParse(currencies[i].Value, NumberStyles.None, CultureInfo.InvariantCulture,
-                    out var amount) && amount >= 0) Settings.CurrencyOverrides[i] = amount;
-                else warnings.Warn("Ignored invalid starting currency override: " + Keys[i] + ".");
+                for (var i = 0; i < currencies.Length; i++)
+                {
+                    Settings.CurrencyOverrides[i] = null;
+                    if (string.IsNullOrWhiteSpace(currencies[i].Value)) continue;
+                    if (int.TryParse(currencies[i].Value, NumberStyles.None, CultureInfo.InvariantCulture,
+                        out var amount) && amount >= 0) Settings.CurrencyOverrides[i] = amount;
+                    else warnings.Warn("Ignored invalid starting currency override: " + Keys[i] + ".");
+                }
             }
             for (var i = 0; i < factions.Length; i++)
                 Settings.FactionReputation[i] = ValidLevel(factions[i].Value, Keys[i]);
-            Settings.StandardSupplies = standardSupplies.Value;
-            Settings.RandomLoadout = randomLoadout.Value;
+            if (preserve == null)
+            {
+                ReadEquipment(equipment.Value, Settings, warnings.Warn);
+                Settings.StandardSupplies = standardSupplies.Value;
+                Settings.RandomLoadout = randomLoadout.Value;
+            }
             Settings.RandomBudget = Math.Max(0, Math.Min(StartingOptionsSettings.MaximumRandomBudget, randomBudget.Value));
             Settings.RandomModItems = randomModItems.Value;
             Settings.RandomMultiples = randomMultiples.Value;
@@ -100,7 +107,6 @@ namespace NewBeginnings
             foreach (var token in (randomExclusions.Value ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
                 try { Settings.RandomExclusions.Add(Uri.UnescapeDataString(token)); }
                 catch (UriFormatException) { warnings.Warn("Ignored malformed random loadout exclusion."); }
-            ReadEquipment(equipment.Value, Settings, warnings.Warn);
             ReadQuantities(randomGuaranteed.Value, Settings.RandomGuaranteed, warnings.Warn, normalize: false);
             try { Settings.NormalizeEquipment(); }
             catch (InvalidOperationException exception)
@@ -196,19 +202,25 @@ namespace NewBeginnings
             string.Join(";", quantities.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => Uri.EscapeDataString(pair.Key) + "=" + pair.Value.ToString(CultureInfo.InvariantCulture)).ToArray());
 
-        internal void Save()
+        internal void Save(Scenario scenario = null)
         {
             if (!Settings.TryValidate(out var reason)) throw new InvalidOperationException(reason);
             Settings.NormalizeEquipment();
             if (!Settings.TryValidate(out reason)) throw new InvalidOperationException(reason);
             multiplier.Value = Settings.CurrencyMultiplier;
             startingReputation.Value = Settings.StartingReputation;
-            for (var i = 0; i < currencies.Length; i++)
-                currencies[i].Value = Settings.CurrencyOverrides[i]?.ToString(CultureInfo.InvariantCulture) ?? "";
+            if (scenario?.NoMoney != true)
+            {
+                for (var i = 0; i < currencies.Length; i++)
+                    currencies[i].Value = Settings.CurrencyOverrides[i]?.ToString(CultureInfo.InvariantCulture) ?? "";
+            }
             for (var i = 0; i < factions.Length; i++) factions[i].Value = Settings.FactionReputation[i];
-            equipment.Value = WriteEquipment(Settings);
-            standardSupplies.Value = Settings.StandardSupplies;
-            randomLoadout.Value = Settings.RandomLoadout;
+            if (scenario == null)
+            {
+                equipment.Value = WriteEquipment(Settings);
+                standardSupplies.Value = Settings.StandardSupplies;
+                randomLoadout.Value = Settings.RandomLoadout;
+            }
             randomBudget.Value = Settings.RandomBudget;
             randomModItems.Value = Settings.RandomModItems;
             randomMultiples.Value = Settings.RandomMultiples;

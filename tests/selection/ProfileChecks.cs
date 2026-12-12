@@ -49,6 +49,28 @@ internal static class ProfileChecks
         Set(plugin, "Starting Reputation Overrides", "Emerald", 6);
         Set(plugin, "Random Loadout", "Budget", 1500);
         Set(plugin, "Mod Integrations", "StartWithCat", true);
+        var starts = new SelectionCatalog();
+        starts.Ports.Add(new PortChoice { IdentityName = "Island", Pool = PortPool.AlAnkh });
+        starts.Ports.Add(new PortChoice { IdentityName = "Bone Isle", Key = KnownSites.BoneIsleKey, Hidden = HiddenSite.BoneIsle });
+        starts.Boats.Add(new BoatChoice { IdentityName = "Dhow", Size = BoatSize.Small });
+        var normal = Setup(plugin);
+        foreach (var scenario in Scenarios.All)
+        {
+            plugin.ActivateScenario(scenario);
+            check(plugin.ActiveScenario == scenario && plugin.Settings.StartingShipyard && plugin.StartOptions.StartWithCat,
+                scenario.Name + " must inherit Free starting shipyard and mod options");
+            foreach (var enabled in new[] { true, false, true })
+            {
+                plugin.Settings.StartingShipyard = enabled;
+                plugin.MenuSave();
+                check(starts.TryChoose(plugin.Settings, plugin.Exclusions, new Random(42), out var pair, out var reason)
+                    && pair.StartingShipyard == enabled && !pair.UseShipyardBerth,
+                    scenario.Name + " must carry the free shipyard choice to a start without a shipyard berth. " + reason);
+            }
+            plugin.SaveStartingOptions();
+            plugin.DeactivateScenario();
+            check(Setup(plugin) == normal, scenario.Name + " defaults must not replace the normal setup");
+        }
         var real = Setup(plugin);
         var saved = plugin.SaveSetupProfile("  Real loadout ");
         check(saved.Name == "Real loadout" && File.Exists(saved.Path), "saving a profile must write a file under its trimmed name");
@@ -72,15 +94,13 @@ internal static class ProfileChecks
             "saved profiles must be listed by name");
         Set(plugin, "Spoilers", "EnableBoneIsle", true);
         Set(plugin, "General", "ReplaceNewGameMenu", false);
-        Set(plugin, "General", "ScenariosShareSetup", true);
-        check(plugin.MainSettings.ScenariosShareSetup, "ScenariosShareSetup must apply when changed in Configuration Manager");
 
         var reloads = plugin.ReloadEvents;
         plugin.LoadSetupProfile(plugin.FindSetupProfile("real LOADOUT"));
         check(Setup(plugin) == real, "loading a profile must restore every saved choice: " + Setup(plugin) + " vs " + real);
         check(plugin.ReloadEvents == reloads + 1, "loading a profile must refresh the open menu exactly once");
-        check(plugin.MainSettings.EnableBoneIsle && !plugin.MainSettings.ReplaceNewGameMenu && plugin.MainSettings.ScenariosShareSetup,
-            "loading a profile must keep spoiler reveals, the menu switch and the scenario setting");
+        check(plugin.MainSettings.EnableBoneIsle && !plugin.MainSettings.ReplaceNewGameMenu,
+            "loading a profile must keep spoiler reveals and the menu switch");
         var restarted = Plugin.Start(path);
         check(Setup(restarted) == real, "a loaded profile must be saved to the main file");
 
@@ -100,15 +120,26 @@ internal static class ProfileChecks
         check(!File.Exists(sameStem.Path) && restarted.FindSetupProfile("Testing!") == null &&
             restarted.ListSetupProfiles().Count == 2, "deleting a profile must remove only that profile");
 
-        // A scenario keeps its own file, bound like this; loading fills it the same way.
-        var scenarioFile = new ConfigFile(path + ".scenario.cfg", false) { SaveOnConfigSet = false };
-        var scenarioSelection = new SelectionConfig(scenarioFile, scenario: true);
-        var scenarioOptions = new StartingOptionsConfig(scenarioFile);
-        new SetupProfiles(path + ".profiles").Load(restarted.FindSetupProfile("Real loadout"), scenarioFile);
-        scenarioSelection.Read();
-        scenarioOptions.Read();
-        check(Setup(scenarioSelection.Settings, scenarioSelection.IndividualExclusions, scenarioOptions.Settings) == real,
-            "loading a profile into a scenario's own setup must restore every saved choice");
+        restarted.ActivateScenario(Scenarios.All.Single(s => s.AllowBoneIsle));
+        restarted.LoadSetupProfile(restarted.FindSetupProfile("Real loadout"));
+        check(restarted.Settings.DestinationKey == KnownSites.BoneIsleKey && restarted.Settings.ScenarioBoneIsle &&
+            restarted.StartOptions.CurrencyOverrides.All(v => v == 0) && restarted.Settings.StartingShipyard,
+            "loading a profile must reapply Boned over the shared setup");
+        restarted.StartOptions.EquipmentQuantities["extra"] = 2;
+        restarted.Settings.RandomBoat = false;
+        restarted.SaveStartingOptions();
+        restarted.MenuSave();
+        Set(restarted, "Selection", "StartingShipyard", false);
+        check(!restarted.Settings.StartingShipyard && !restarted.Settings.RandomBoat &&
+            restarted.StartOptions.EquipmentQuantities.ContainsKey("extra"),
+            "changing the shared shipyard setting must preserve temporary scenario edits");
+        restarted.MenuSave();
+        restarted.SaveStartingOptions();
+        restarted.DeactivateScenario();
+        check(!restarted.Settings.StartingShipyard && !restarted.Settings.ScenarioBoneIsle &&
+            restarted.StartOptions.CurrencyOverrides[3] == 500, "only shared changes should survive leaving Boned");
+        restarted.Settings.StartingShipyard = true;
+        check(Setup(restarted) == real, "leaving must restore the newly loaded setup");
 
         // A profile saved before a setting existed loads that setting's default.
         File.WriteAllLines(Path.Combine(path + ".profiles", "old.cfg"),
@@ -118,14 +149,118 @@ internal static class ProfileChecks
             !restarted.StartOptions.StartWithCat, "an older profile must load with defaults for settings it lacks");
 
         // A shared scenario's Bone Isle rule is never saved into the main file.
-        restarted.Settings.ScenarioBoneIsle = true;
+        restarted.ActivateScenario(Scenarios.All.Single(s => s.AllowBoneIsle));
         Set(restarted, "Spoilers", "EnableBoneIsle", false);
         restarted.MenuSave();
         check(!(bool)Get(restarted.Config, "Spoilers", "EnableBoneIsle"), "a scenario's Bone Isle rule must not be saved as a spoiler setting");
         var catalog = new SelectionCatalog();
         catalog.Ports.Add(new PortChoice { IdentityName = "Bone Isle", Hidden = HiddenSite.BoneIsle });
         check(catalog.VisiblePorts(restarted.Settings).Count() == 1, "a scenario's Bone Isle rule must make it available");
-        restarted.Settings.ScenarioBoneIsle = false;
+        restarted.DeactivateScenario();
         check(!catalog.VisiblePorts(restarted.Settings).Any(), "without the rule or the spoiler setting, Bone Isle stays hidden");
+        CheckMenuControls(restarted, path);
+    }
+
+    private static void CheckMenuControls(Plugin plugin, string path)
+    {
+        var config = new ConfigFile(path + ".difficulty", false);
+        var level = SailwindDifficulty.Plugin.difficulty = config.Bind("Game", "Level", SailwindDifficulty.Difficulty.Hard, "");
+        var button = new SailwindDifficulty.DifficultyButton();
+        var sea = new ScrambledSeas.GPButtonSliderScale { type = 0 };
+        var arch = new ScrambledSeas.GPButtonSliderScale { type = 1 };
+        var controls = plugin.ProfileControls = new object[] { button, arch, sea };
+        sea.SetFromValue(3.7f);
+        arch.SetFromValue(3.4f);
+        var saved = plugin.SaveSetupProfile("Expanded");
+        level.Value = SailwindDifficulty.Difficulty.Easy;
+        sea.SetFromValue(.5f);
+        arch.SetFromValue(1);
+        plugin.LoadSetupProfile(saved);
+        check(level.Value == SailwindDifficulty.Difficulty.Hard && button.display == level.Value &&
+            sea.value == 3.7f && arch.value == 3.4f, "profile must restore difficulty and both fractional sliders");
+
+        plugin.ProfileControls = Array.Empty<object>();
+        plugin.SaveSetupProfile("Expanded");
+        plugin.ProfileControls = controls;
+        ScrambledSeas.Main.borderExpander = false;
+        arch.gameObject.activeInHierarchy = false;
+        plugin.LoadSetupProfile(saved);
+        check(sea.value == 1, "initial 4x maximum cannot bypass provider detection");
+        arch.SetFromValue(1); // First Awake initializes the hidden slider.
+        arch.gameObject.Activate();
+        check(arch.value == 3, "restore the hidden archipelago slider after its first Awake");
+        sea.max = 1;
+        arch.max = 3;
+        plugin.LoadSetupProfile(saved);
+        check(sea.value == 1 && arch.value == 3, "missing mods on overwrite must preserve sizes, clamped to live limits on load");
+        sea.SetFromValue(.7f);
+        arch.SetFromValue(2);
+        level.Value = SailwindDifficulty.Difficulty.Easy;
+        plugin.LoadSetupProfile(plugin.FindSetupProfile("old"));
+        check(sea.value == .7f && arch.value == 2 && level.Value == SailwindDifficulty.Difficulty.Easy,
+            "old profiles must leave optional menu choices alone");
+        ScrambledSeas.Main.loadExternal = true;
+        plugin.LoadSetupProfile(saved);
+        check(sea.value == .7f && arch.value == 2 && level.Value == SailwindDifficulty.Difficulty.Hard,
+            "selected XML must leave sizes untouched while difficulty still loads");
+    }
+}
+
+namespace SailwindDifficulty
+{
+    internal enum Difficulty { Casual, Easy, Normal, Hard }
+    internal static class Plugin { internal static ConfigEntry<Difficulty> difficulty; }
+    internal class DifficultyButton
+    {
+        public Difficulty difficulty, display;
+        public void UpdateButtonText() => display = difficulty;
+    }
+}
+
+namespace ScrambledSeas
+{
+    internal static class Main
+    {
+        public static bool loadExternal, borderExpander = true;
+        public static Container saveContainer { get; } = new Container();
+    }
+    internal class Container
+    {
+        public int minArchipelagoSeparation { get; set; }
+        public int islandSpread { get; set; }
+    }
+    internal class GPButtonSliderScale : UnityEngine.MonoBehaviour
+    {
+        public int type;
+        public float min = .5f, max = 4, value;
+        public void SetFromValue(float scale)
+        {
+            value = scale;
+            if (type == 0) Main.saveContainer.minArchipelagoSeparation = (int)(30000 * scale);
+            else Main.saveContainer.islandSpread = (int)(5000 * scale);
+        }
+    }
+}
+
+namespace UnityEngine
+{
+    internal class MonoBehaviour
+    {
+        public bool enabled;
+        public SliderObject gameObject = new SliderObject();
+    }
+
+    internal class SliderObject
+    {
+        public bool activeInHierarchy = true;
+        private object component;
+        public T GetComponent<T>() where T : class => component as T;
+        public T AddComponent<T>() where T : class, new() => (T)(component = new T());
+        public void Activate()
+        {
+            activeInHierarchy = true;
+            component?.GetType().GetMethod("LateUpdate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(component, null);
+        }
     }
 }

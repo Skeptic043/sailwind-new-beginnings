@@ -201,7 +201,7 @@ namespace NewBeginnings
         private MenuUiButton shepherdButton;
         private MenuUiButton catButton;
         private MenuUiButton boobyButton;
-        private TextMesh message;
+        private TextMesh message, scenarioNotice;
         private TextMesh multiplierLabel;
         private TextMesh equipmentSummary;
         private readonly MenuUiButton[] currencyFields = new MenuUiButton[4];
@@ -276,7 +276,8 @@ namespace NewBeginnings
             contentRoot = new GameObject("Starting options content");
             contentRoot.transform.SetParent(transform, false);
             var content = contentRoot.transform;
-            owner.MakeLabel(content, "Starting options title", "Starting Options", 0f, .96f, .016f);
+            owner.MakeLabel(content, "Starting options title", "Starting Options", 0f, .99f, .016f);
+            scenarioNotice = owner.MakeLabel(content, "Scenario presets", "", 0f, .88f, .007f);
             if (ModIntegrations.HasAny)
             {
                 moneyTab = Button(content, "Money tab", "Money", -1.66f, .75f, .64f, .47f, () => ShowTab(0));
@@ -542,6 +543,8 @@ namespace NewBeginnings
         internal void Open()
         {
             if (IsOpen || Plugin.Instance?.StartOptions == null) return;
+            var scenario = Plugin.Instance.ActiveScenario;
+            scenarioNotice.text = scenario?.SetupNotice ?? "";
             draft = Plugin.Instance.StartOptions.Copy();
             for (var i = 0; i < amounts.Length; i++)
                 amounts[i] = AmountText(draft.CurrencyOverrides[i]);

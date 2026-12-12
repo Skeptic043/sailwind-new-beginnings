@@ -66,8 +66,6 @@ internal static class StartupShipyard
 '''
 d += statement(yard, 'internal static bool IsActiveYard(') + '\n'
 d += statement(yard, 'private const float DischargeGraceSeconds') + '\n'
-d += statement(yard, 'private const float SupplyHoldSeconds') + '\n'
-d += statement(yard, 'private static float releasedAt') + '\n'
 d += statement(yard, 'internal static bool IsOpen =>') + '\n'
 d += statement(yard, 'internal static bool IsPendingOrOpen =>') + '\n'
 d += statement(yard, 'internal static bool HoldsSupplies =>') + '\n'

@@ -20,24 +20,17 @@ Install New Beginnings through [Sailwind Mod Synchronizer](https://github.com/fo
 
 ![New Beginnings new-game menu](https://raw.githubusercontent.com/Skeptic043/sailwind-new-beginnings/main/assets/new-game-menu.jpg)
 
-Choose a port and boat or randomize either or both, then press `Continue` to start a new game. The `Sailwind menu` button switches to Sailwind's new-game menu, while the `Scenarios` button takes you to the scenario selection screen. Use `New Beginnings` on Sailwind's menu or `Leave scenario` on a scenario start to return to New Beginnings' normal menu. The starting options menu allows you to adjust your starting money, reputation and items, among other options. The money menu allows you to multiply your starting cash, with overrides to set a specific amount of each currency. For reputation, you can select your starting region reputation level and/or set specific levels for each region. By default, starting supplies and chosen items spawn directly aboard your boat (hold first, then main deck), with smaller items packed into crates and any overflow placed ashore around you. Turn off `Spawn items on boat` in the `Spawn` tab to place all supplies ashore on port starts.
+Choose a port and boat or randomize either or both, then press `Continue` to start a new game. The `Sailwind menu` button switches to Sailwind's new-game menu, while the `Scenarios` button takes you to the scenario selection screen. Use `New Beginnings` on Sailwind's menu or `Leave scenario` on a scenario start to return to New Beginnings' normal menu. The starting options menu allows you to adjust your starting money, reputation and items, among other options.
 
-In the `Items & Cargo` tab, you can filter by category or search by name, and scroll through pages and sliders with the mouse wheel. `Random loadout` replaces your chosen equipment and standard supplies with random equipment rolled when the game starts, spending up to your set budget at each item's base shop value. A barrel of water, a crate of food and, unless the roll already included one, a compass for your region are always added on top. The roll gives only one compass, chronocompass or chronometer of each kind until everything else has been picked at least once. Items can be excluded from the roll or guaranteed with custom quantities in the list using the `List: Exclusions` / `List: Guaranteed` toggle.
+The money menu allows you to multiply your starting cash, with overrides to set a specific amount of each currency. For reputation, you can select your starting region reputation level and/or set specific levels for each region. In the Items & Cargo tab you can choose which items and cargo you wish to spawn with. The `Random loadout` button allows you to replace your chosen equipment and standard supplies with random equipment. A barrel of water, a crate of food and, unless the roll already included one, a compass for your region are always added to random equipment.
 
-When [Climate](https://github.com/bryon82/SailwindClimate), [Sail Damage](https://github.com/FluffyJesus/Sail-Damage), [FurstMate](https://github.com/Dixiecapt/FurstMate) or [Ship Shuffle](https://github.com/Skeptic043/ship-shuffle) is installed, a `Mods` tab appears in `Starting options` with optional `Climate starting season`, `Starting Sail Damage`, `Ship Shuffle` toggle and starting-pet settings. Choosing a Climate starting season advances the starting day to match.
+When [Climate](https://github.com/bryon82/SailwindClimate), [Sail Damage](https://github.com/FluffyJesus/Sail-Damage), [FurstMate](https://github.com/Dixiecapt/FurstMate) or [Ship Shuffle](https://github.com/Skeptic043/ship-shuffle) are installed, a `Mods` tab appears in `Starting options` with optional toggles and settings.
 
 Ports added by other mods are discovered automatically for spawning. When added ports are detected, `Mod ports` includes them in Random Port, or you can select one manually.
 
-<details>
-<summary>Spoilers: additional starting locations</summary>
-
-Bone Isle, Chronos, Eleann Island and Saffron Island can be enabled in the `Spawn` tab. When enabled, they are available for manual selection and join `Small Islands` randomization. The `Boned` scenario starts on Bone Isle even when secret islands are disabled in normal settings.
-
-</details>
-
 ## Scenarios
 
-`Scenarios` in the new-game menu offers preset starts with their own rules. Pick one and press `Continue` to review its port, boat and starting options, then press `Continue` again to set sail. Any changes you make are kept for that scenario only, unless you turn on `ScenariosShareSetup` in the configuration, which makes scenarios use and change your normal setup so entering one keeps your current loadout. The scenario's own rules, such as starting at sea or on an island without a port, still apply either way.
+`Scenarios` in the new-game menu offers preset starts with their own rules:
 
 - **Shipwrecked:** a random island without a port, with a badly damaged boat and a bucket to bail it.
 - **Fisherman's Luck:** a small boat with a fishing rod, hooks, a barrel of water and a compass, but no food or money.
@@ -47,13 +40,9 @@ Bone Isle, Chronos, Eleann Island and Saffron Island can be enabled in the `Spaw
 - **Boned:** a survival start with a small boat, one large bottle of water, one uncooked eel and no money.
 - **Good Luck:** a completely random open-ocean start more than 3 degrees from any land.
 
-## Profiles
-
-`Profiles` in the new-game menu saves your whole setup under a name, including port and boat choices, exclusions, money, reputation, items and the `Spawn` and `Mods` tab options, so you can swap between something like a real loadout and a testing one. Type a name and press `Save` to keep your current setup, or select a saved profile and press `Load` to replace your current setup with it. Saving under an existing name and deleting a profile each ask for a second click. You can load a profile into a scenario to use its setup there, but profiles are only saved from your normal setup.
-
 ## Configuration
 
-The new-game menu saves choices, exclusions and starting options in `BepInEx/config/com.skeptic043.sailwind.newbeginnings.cfg`, each scenario's settings in its own file under `BepInEx/config/com.skeptic043.sailwind.newbeginnings.scenarios`, and each profile in its own file under `BepInEx/config/com.skeptic043.sailwind.newbeginnings.profiles`. After launching once, you can also change settings in that file or in game using [BepInEx Configuration Manager](https://github.com/BepInEx/BepInEx.ConfigurationManager).
+The new-game menu saves choices, exclusions and starting options in `BepInEx/config/com.skeptic043.sailwind.newbeginnings.cfg` and each profile in its own file under `BepInEx/config/com.skeptic043.sailwind.newbeginnings.profiles`. After launching the game once with the mod installed, you can change settings in that file or in game using [BepInEx Configuration Manager](https://github.com/BepInEx/BepInEx.ConfigurationManager).
 
 ## Compatibility and limitations
 

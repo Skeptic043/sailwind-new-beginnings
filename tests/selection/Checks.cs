@@ -23,23 +23,11 @@ namespace NewBeginnings
         internal readonly List<string> Warnings = new List<string>();
         internal readonly List<string> Errors = new List<string>();
         internal int ReloadEvents;
-        // Scenario profiles live in game; this boundary always edits the main profile.
-        private sealed class ProfileStub { internal SelectionConfig Selection = null; internal StartingOptionsConfig Options = null; internal bool Shared = false; internal ScenarioStub Scenario = null; internal ConfigFile File = null; internal void Reload(SelectionSettings main) { } }
-        private void ActivateScenario(ScenarioStub scenario) { }
-        private ProfileStub activeProfile = null;
-        internal sealed class ScenarioStub { internal string Name; internal bool AtSea; }
-        internal ScenarioStub ActiveScenario => null;
+        internal object[] ProfileControls = Array.Empty<object>();
         internal bool NativeMenu;
-        internal void DeactivateScenario() { }
-#pragma warning disable CS0067
         internal event Action ProfileChanged;
-#pragma warning restore CS0067
         internal SelectionSettings MainSettings => selection.Settings;
-        internal SelectionSettings Settings => selection.Settings;
         internal SelectionOverrides Overrides => selection.Overrides;
-        internal StartingOptionsSettings StartOptions => startingOptions.Settings;
-        internal IndividualExclusions Exclusions => selection.IndividualExclusions;
-
         internal void Warn(string message) => Warnings.Add(message);
         internal void Error(string message, Exception exception) => Errors.Add(message + " " + exception);
         internal void MenuSave() => SaveSelection();

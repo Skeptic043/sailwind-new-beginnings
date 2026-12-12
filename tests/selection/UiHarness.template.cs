@@ -72,7 +72,7 @@ class UiHarness
         internal bool showingRandom, showingGuaranteed;
         internal readonly string[] amounts = new string[4];
         MenuUiButton moneyTab = new(), reputationTab = new(), equipmentTab = new(), spawnTab = new(), randomTab = new(), modsTab = new();
-        TextMesh message = new();
+        TextMesh message = new(), scenarioNotice = new();
         EquipmentEntry[] equipment = new EquipmentEntry[0];
         internal EquipmentFilter equipmentFilter = EquipmentFilter.All;
         internal string searchQuery = "";
@@ -119,7 +119,6 @@ class UiHarness
     bool picking;
     bool? lastReplaceSetting;
     MenuUiButton scenariosButton = new(), menuSwitchButton = new();
-    static bool SharedScenarioSetup => false;
     static string ScenariosDescription() => "Scenarios";
     // The profiles page is covered in game and by the profile storage checks;
     // here only whether it counts as editing and when the menu closes it.

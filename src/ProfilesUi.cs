@@ -89,8 +89,7 @@ namespace NewBeginnings
             IsOpen = true;
             typing = confirmingSave = confirmingDelete = false;
             message.text = Plugin.Instance.ActiveScenario == null ? ""
-                : Plugin.Instance.MainSettings.ScenariosShareSetup ? "Scenarios share your setup, so loading a profile changes it."
-                : "Loading a profile changes this scenario's setup.";
+                : "Loading changes your shared setup and reapplies the scenario presets.";
             owner.ShowStartingOptions(true);
             gameObject.SetActive(true);
             ReadProfiles();
@@ -132,8 +131,7 @@ namespace NewBeginnings
             try
             {
                 plugin.LoadSetupProfile(selected);
-                message.text = plugin.ActiveScenario != null && !plugin.MainSettings.ScenariosShareSetup
-                    ? "Loaded " + selected.Name + " into this scenario." : "Loaded " + selected.Name + ".";
+                message.text = "Loaded " + selected.Name + ".";
             }
             catch (Exception exception)
             {
@@ -239,9 +237,7 @@ namespace NewBeginnings
             MenuUi.SetButtonText(save, confirmingSave ? "Overwrite" : "Save");
             save.description = canSave ? "Keep your current setup under this name."
                 : "Profiles are saved from your own setup. Leave the scenario to save one.";
-            load.description = plugin.ActiveScenario == null || plugin.MainSettings.ScenariosShareSetup
-                ? "Replace your current setup with this profile."
-                : "Use this profile's setup for this scenario. The scenario's own rules still apply.";
+            load.description = "Replace your shared setup. Scenario presets still apply.";
             RefreshName();
         }
 

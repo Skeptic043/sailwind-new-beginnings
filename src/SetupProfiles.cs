@@ -13,8 +13,8 @@ namespace NewBeginnings
         internal string Path;
     }
 
-    // Named snapshots of a setup, one file each. A profile holds the same
-    // entries as a scenario file: everything chosen in the new-game menu,
+    // Named snapshots of a setup, one file each. A profile holds the
+    // choices from the new-game menu,
     // without the main file's menu switch, spoiler reveals or compatibility
     // records. Saving copies the current setup's entries into the profile;
     // loading copies them back onto the current setup.
@@ -61,6 +61,7 @@ namespace NewBeginnings
             var file = Open(path);
             BindName(file).Value = name;
             Copy(source, file);
+            ProfileMenuSettings.Save(file, Plugin.Instance.ProfileControls);
             file.Save();
             return new SetupProfile { Name = name, Path = path };
         }
@@ -69,7 +70,9 @@ namespace NewBeginnings
         internal void Load(SetupProfile profile, ConfigFile target)
         {
             if (!File.Exists(profile.Path)) throw new FileNotFoundException("The profile file is missing.", profile.Path);
-            Copy(Open(profile.Path), target);
+            var file = Open(profile.Path);
+            Copy(file, target);
+            ProfileMenuSettings.Load(file, Plugin.Instance.ProfileControls);
         }
 
         internal void Delete(SetupProfile profile)
@@ -91,7 +94,7 @@ namespace NewBeginnings
         private static ConfigFile Open(string path)
         {
             var file = new ConfigFile(path, false) { SaveOnConfigSet = false };
-            new SelectionConfig(file, scenario: true);
+            new SelectionConfig(file, profile: true);
             new StartingOptionsConfig(file);
             return file;
         }

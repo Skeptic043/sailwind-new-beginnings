@@ -60,6 +60,7 @@ try {
     }
     $harmony = [HarmonyLib.Harmony]::new('newbeginnings.tests.binding')
     $static = [Reflection.BindingFlags]'Static,Public,NonPublic'
+    $instance = [Reflection.BindingFlags]'Instance,Public,NonPublic'
     $patchClasses = @($assembly.GetTypes() | Where-Object {
         @($_.GetCustomAttributesData() | Where-Object { $_.AttributeType.FullName -eq 'HarmonyLib.HarmonyPatch' }).Count -gt 0
     } | Sort-Object FullName)
@@ -100,6 +101,14 @@ try {
 
     if (-not $DetourSmoke -and $DifficultyPath) {
         $provider = Load-Provider $DifficultyPath
+        $button = $provider.GetType('SailwindDifficulty.DifficultyButton', $true)
+        $level = $provider.GetType('SailwindDifficulty.Plugin', $true).GetField('difficulty', $static).FieldType
+        if (!$button.GetField('difficulty', $instance).FieldType.IsEnum -or
+            $level.GetGenericArguments()[0] -ne $button.GetField('difficulty', $instance).FieldType -or
+            !$button.GetMethod('UpdateButtonText', $instance, $null, [Type]::EmptyTypes, $null)) {
+            throw 'Difficulty menu bindings do not match the profile integration.'
+        }
+        Write-Output 'PROFILE PASS: Difficulty config entry, cached level and button refresh.'
         $target = $provider.GetType('SailwindDifficulty.Patches+StarterSetPatches', $true).GetMethod(
             'Prefix', $static, $null, [Type[]]@([StarterSet], [PortRegion]), $null)
         if ($null -eq $target -or $target.ReturnType -ne [void]) { throw 'Difficulty starter adjustment signature does not match production discovery.' }
@@ -117,6 +126,20 @@ try {
 
     if (-not $DetourSmoke -and $ScrambledSeasPath) {
         $provider = Load-Provider $ScrambledSeasPath
+        $main = $provider.GetType('ScrambledSeas.Main', $true)
+        $state = $main.GetProperty('saveContainer', $static).PropertyType
+        $slider = $provider.GetType('ScrambledSeas.GPButtonSliderScale', $true)
+        if ($main.GetField('loadExternal', $static).FieldType -ne [bool] -or
+            $main.GetField('borderExpander', $static).FieldType -ne [bool] -or
+            $state.GetProperty('minArchipelagoSeparation', $instance).PropertyType -ne [int] -or
+            $state.GetProperty('islandSpread', $instance).PropertyType -ne [int] -or
+            $slider.GetField('type', $instance).FieldType -ne [int] -or
+            $slider.GetField('min', $instance).FieldType -ne [single] -or
+            $slider.GetField('max', $instance).FieldType -ne [single] -or
+            !$slider.GetMethod('SetFromValue', $instance, $null, [Type[]]@([single]), $null)) {
+            throw 'Scrambled Seas menu bindings do not match the profile integration.'
+        }
+        Write-Output 'PROFILE PASS: Scrambled Seas size inputs, limits, file mode and slider setter.'
         $target = $provider.GetType('ScrambledSeas.Patches+StartNewGamePatch', $true).GetMethod(
             'MovePlayerToStartPos', $static, $null,
             [Type[]]@([StartMenu], [UnityEngine.Transform], [UnityEngine.Transform], [UnityEngine.GameObject]), $null)

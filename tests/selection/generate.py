@@ -43,14 +43,23 @@ menu = read('src/MenuUi.cs')
 options_ui = read('src/StartingOptionsUi.cs')
 equipment = read('src/AdditionalEquipment.cs')
 
+loadout = read('src/RandomLoadout.cs')
 plugin_members = '\n'.join([
+    statement(plugin, 'public const string Id'),
+    statement(plugin, 'internal SelectionSettings Settings'),
+    statement(plugin, 'internal IndividualExclusions Exclusions'),
+    statement(plugin, 'internal StartingOptionsSettings StartOptions'),
+    block(plugin, 'internal Scenario ActiveScenario'),
+    block(plugin, 'internal void ActivateScenario('),
+    block(plugin, 'internal void DeactivateScenario('),
+    block(plugin, 'private void ReadSetup('),
     statement(plugin, 'internal event Action SettingsReloaded'),
     statement(plugin, 'private int configWrites'),
     statement(plugin, 'private void SaveSelection()'),
     statement(plugin, 'internal void SaveStartingOptions()'),
     block(plugin, 'private void WriteConfig('),
     block(plugin, 'private void OnConfigSettingChanged('),
-    block(plugin, 'private void ReloadSettings()'),
+    block(plugin, 'private void ReloadSettings('),
     block(plugin, 'internal void ReloadConfigFile()'),
     statement(plugin, 'internal List<SetupProfile> ListSetupProfiles()'),
     statement(plugin, 'internal SetupProfile FindSetupProfile('),
@@ -81,7 +90,11 @@ using BepInEx.Configuration;
 namespace NewBeginnings {
 internal enum BoatSize { Small = 1, Medium = 2, Large = 3 }
 ''' + block(catalog, 'internal enum PortPool') + '\n' + block(known, 'internal enum HiddenSite') + '''
+internal static class StartLoadout {
+''' + loadout[loadout.index('internal const string WaterBarrelKey'):loadout.index('internal const string EelKey')] + statement(loadout, 'internal const string EelKey') + '''
+}
 internal static class KnownSites {
+''' + statement(known, 'internal const string BoneIsleKey') + '''
 ''' + statement(known, 'internal const int GoldRockPort') + '\n' + statement(known, 'internal static bool IsChronos(') + '\n' + \
     block(known, 'internal static string NativeYardName(') + '''
 }
@@ -96,6 +109,7 @@ internal sealed class StartPair { internal PortChoice Port; internal BoatChoice 
 internal static class ShipyardStart { internal static Func<PortChoice,bool> CanUse = port => false; internal static bool Available(PortChoice port) => CanUse(port); }
 internal static class FixedStart { internal static bool Active = true; internal static bool BlockStart; internal static bool TryGetStartBlock(out string reason){reason=BlockStart?"Starting blocked for fixture":null;return BlockStart;} internal static Func<PortChoice,BoatChoice,bool> Viable=(p,b)=>true; internal static bool IsPairViable(PortChoice p,BoatChoice b)=>Viable(p,b); }
 internal static class AdditionalEquipment {
+''' + statement(equipment,'internal const string EmptyRumBarrelKey') + statement(equipment,'internal const string LargeWaterBottleKey') + '''
 internal static EquipmentEntry[] GetCatalog() => new EquipmentEntry[0];
 internal static bool TryValidateSelection(IEnumerable<string> keys,out string reason){reason=null;return true;}
 ''' + block(equipment, 'internal static void NormalizeSelection(') + '''
@@ -136,6 +150,7 @@ internal sealed partial class Plugin {
 }
 }
 '''
+
 generated += '\nnamespace NewBeginnings { internal sealed class SelectionCatalog { internal readonly List<PortChoice> Ports = new List<PortChoice>(); internal readonly List<BoatChoice> Boats = new List<BoatChoice>(); internal readonly List<string> Rejections = new List<string>();\n'
 generated += block(catalog, 'private static int PoolSortKey(') + '\n'
 generated += 'internal void SortPorts() { ' + block(catalog, 'result.Ports.Sort(').replace('result.Ports', 'Ports') + '); }\n'

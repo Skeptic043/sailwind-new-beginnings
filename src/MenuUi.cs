@@ -778,11 +778,8 @@ namespace NewBeginnings
             SetButtonText(back, "Back");
         }
 
-        private static bool SharedScenarioSetup => Plugin.Instance?.MainSettings.ScenariosShareSetup == true;
-
-        private static string ScenariosDescription() => SharedScenarioSetup
-            ? "Preset starts with their own rules, using your current setup."
-            : "Preset starts with their own rules. Each keeps its own settings.";
+        private static string ScenariosDescription() =>
+            "Scenarios share your setup and temporarily change your start.";
 
         private void OpenPicker() => OpenPicker(false);
 
@@ -822,9 +819,7 @@ namespace NewBeginnings
             var scenario = Scenarios.All[pickerIndex];
             pickerName.text = scenario.Name;
             pickerDescription.text = Wrap(scenario.Description, 46);
-            chooseScenario.description = SharedScenarioSetup
-                ? "Review this scenario's start. It uses and changes your own setup."
-                : "Review and change this scenario's start. Your changes are kept for this scenario only.";
+            chooseScenario.description = "Review this start. " + scenario.SetupNotice;
         }
 
         // TextMesh has no word wrap.
@@ -1103,8 +1098,11 @@ namespace NewBeginnings
             if (text == null) return;
             text.text = value;
             // Keep a control's chosen label size through state refreshes.
+            // About 12 full-size characters fit a .72-wide button; wider buttons
+            // hold proportionally more before a long label has to shrink.
             var width = button.transform.localScale.x;
-            var shrink = Mathf.Min(1f, 12f / Math.Max(12, value.Length));
+            var capacity = 12f * Mathf.Max(1f, width / .72f);
+            var shrink = Mathf.Min(1f, capacity / Math.Max(1, value.Length));
             var size = button.TextScaleOverride > 0f ? button.TextScaleOverride :
                 .014f * shrink * Mathf.Min(1f, width / .72f);
             text.transform.localScale = Vector3.one * size;
@@ -1243,9 +1241,8 @@ namespace NewBeginnings
             SetButtonText(randomPort, settings.RandomPort ? "Random Port: ON" : "Random Port: OFF");
             var scenario = Plugin.Instance?.ActiveScenario;
             SetButtonText(scenariosButton, scenario != null ? "Leave scenario" : "Scenarios");
-            scenariosButton.description = scenario == null ? ScenariosDescription() : SharedScenarioSetup
-                ? "Return to your own New Beginnings start without this scenario's rules."
-                : "Return to your own New Beginnings start. This scenario's settings are kept.";
+            scenariosButton.description = scenario == null ? ScenariosDescription() :
+                "Remove the scenario presets and return to your shared setup.";
             SetButtonText(menuSwitchButton, "Sailwind menu");
             // A scenario is left with its own button; the switch belongs to your own start.
             SetButtonVisible(menuSwitchButton, !EditingAny && scenario == null);

@@ -8,16 +8,12 @@ using Object = UnityEngine.Object;
 
 namespace NewBeginnings
 {
-    // Optional one-off free shipyard opened shortly after spawning so the player
+    // Optional one-off free shipyard opened right after spawning so the player
     // can rig sails and parts before their supplies arrive and damage finalizes.
     internal static class StartupShipyard
     {
         private const float ReadinessTimeout = 90f;
         private const float AuxiliaryWaitTimeout = 5f;
-        // Let the world settle before the yard opens, and the released boat
-        // settle before the starter supplies are placed.
-        private const float OpenHoldSeconds = 1f;
-        private const float SupplyHoldSeconds = 2.5f;
         private static readonly FieldInfo BoatsInTriggerField =
             AccessTools.Field(typeof(Shipyard), "boatsInTrigger");
 
@@ -26,13 +22,11 @@ namespace NewBeginnings
         private static Transform previousCurrentBoat;
         private static bool suppressUnmoor;
         private static bool suppressDayLog;
-        private static float releasedAt = float.NegativeInfinity;
 
         internal static bool IsPending { get; private set; }
         internal static bool IsOpen => activeYard != null && ReferenceEquals(GameState.currentShipyard, activeYard);
         internal static bool IsPendingOrOpen => IsPending || IsOpen;
-        internal static bool HoldsSupplies =>
-            IsPendingOrOpen || Time.realtimeSinceStartup - releasedAt < SupplyHoldSeconds;
+        internal static bool HoldsSupplies => IsPendingOrOpen;
         internal static bool IsActiveYard(Shipyard yard) => yard != null && ReferenceEquals(yard, activeYard);
 
         internal static void Cancel()
@@ -72,7 +66,6 @@ namespace NewBeginnings
         internal static void Arm(StartMenu menu, ResolvedStart selected)
         {
             Cancel();
-            releasedAt = float.NegativeInfinity;
             if (selected == null || Plugin.Instance == null) return;
             IsPending = true;
             var token = generation;
@@ -91,7 +84,6 @@ namespace NewBeginnings
         {
             var gameplayWait = 0f;
             var auxiliaryWait = 0f;
-            var openHold = 0f;
             var lastTick = Time.realtimeSinceStartup;
             while (token == generation && Plugin.Instance != null)
             {
@@ -134,8 +126,7 @@ namespace NewBeginnings
                         ready = auxiliaryWait >= AuxiliaryWaitTimeout;
                     }
                 }
-                openHold = ready ? openHold + elapsed : 0f;
-                if (openHold >= OpenHoldSeconds) break;
+                if (ready) break;
 
                 yield return null;
             }
@@ -304,7 +295,6 @@ namespace NewBeginnings
                     GameState.currentBoat = previousCurrentBoat;
                 activeYard = null;
                 previousCurrentBoat = null;
-                releasedAt = Time.realtimeSinceStartup;
                 if (Plugin.Instance != null && __instance != null && __instance.gameObject != null)
                     Plugin.Instance.StartCoroutine(DestroyAfterDischarge(__instance.gameObject));
             }

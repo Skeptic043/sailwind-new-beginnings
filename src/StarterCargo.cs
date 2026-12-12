@@ -415,7 +415,7 @@ namespace NewBeginnings
                 foreach (var item in CollectItems(selected.StarterSet.transform))
                     Capture(item);
                 // Supplies follow the free starting shipyard, which moves and
-                // refits the boat, and wait a moment after it closes.
+                // refits the boat.
                 if (StartupShipyard.HoldsSupplies)
                 {
                     deadline = Time.realtimeSinceStartup + 30f;

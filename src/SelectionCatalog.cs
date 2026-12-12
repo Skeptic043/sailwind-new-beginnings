@@ -586,8 +586,6 @@ namespace NewBeginnings
     {
         // Off leaves Sailwind's own new-game menu and start untouched.
         internal bool ReplaceNewGameMenu { get; set; } = true;
-        // Main file only: scenarios use and change this setup instead of their own.
-        internal bool ScenariosShareSetup { get; set; }
         internal bool RandomPort { get; set; }
         // The two shipyard filters are opposites: turning one on turns the
         // other off, so at most one applies.

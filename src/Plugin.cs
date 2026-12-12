@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace NewBeginnings
 {
-    [BepInPlugin(Id, "New Beginnings", "1.9.6")]
+    [BepInPlugin(Id, "New Beginnings", "1.10.0")]
     [BepInDependency(ScrambledSeasIntegration.Id, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.nandbrew.sailwinddifficulty", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
@@ -18,21 +18,18 @@ namespace NewBeginnings
         private SelectionConfig selection;
         private StartingOptionsConfig startingOptions;
         private readonly System.Random random = new System.Random();
-        // Scenario profiles are created on first use. While one is active, the
-        // menu edits and the next start use its own saved choices; the main
-        // file keeps the menu switch, spoiler drawer and compatibility records.
-        private readonly System.Collections.Generic.Dictionary<string, ScenarioProfile> profiles =
-            new System.Collections.Generic.Dictionary<string, ScenarioProfile>(StringComparer.Ordinal);
-        private ScenarioProfile activeProfile;
         private SetupProfiles setupProfiles;
+        private MenuUi menuUi;
+        internal IEnumerable<object> ProfileControls => menuUi == null
+            ? Array.Empty<MonoBehaviour>() : menuUi.GetComponentsInChildren<MonoBehaviour>(true);
 
         internal static Plugin Instance { get; private set; }
         internal SelectionSettings MainSettings => selection.Settings;
-        internal SelectionSettings Settings => (activeProfile?.Selection ?? selection).Settings;
-        internal IndividualExclusions Exclusions => (activeProfile?.Selection ?? selection).IndividualExclusions;
+        internal SelectionSettings Settings => selection.Settings;
+        internal IndividualExclusions Exclusions => selection.IndividualExclusions;
         internal SelectionOverrides Overrides => selection.Overrides;
-        internal StartingOptionsSettings StartOptions => (activeProfile?.Options ?? startingOptions).Settings;
-        internal Scenario ActiveScenario => activeProfile?.Scenario;
+        internal StartingOptionsSettings StartOptions => startingOptions.Settings;
+        internal Scenario ActiveScenario { get; private set; }
         // Sailwind's own panel is shown for this opening of the new-game menu.
         // Each opening starts from ReplaceNewGameMenu; the menu's buttons
         // switch it for that opening only.
@@ -90,9 +87,10 @@ namespace NewBeginnings
                 if (!FixedStart.CanSelect) return;
                 try
                 {
-                    if (MenuUi.Attach(__instance, plugin.Settings, () => plugin.Overrides,
+                    plugin.menuUi = MenuUi.Attach(__instance, plugin.Settings, () => plugin.Overrides,
                         plugin.Exclusions,
-                        plugin.SaveSelection) == null)
+                        plugin.SaveSelection);
+                    if (plugin.menuUi == null)
                         plugin.Warn("Start menu controls could not be attached; saved settings remain available.");
                 }
                 catch (Exception exception)
@@ -102,56 +100,30 @@ namespace NewBeginnings
             }
         }
 
-        private void SaveSelection() => WriteConfig((activeProfile?.Selection ?? selection).Save);
-        internal void SaveStartingOptions() => WriteConfig((activeProfile?.Options ?? startingOptions).Save);
+        private void SaveSelection() => WriteConfig(() => selection.Save(ActiveScenario));
+        internal void SaveStartingOptions() => WriteConfig(() => startingOptions.Save(ActiveScenario));
 
-        // Rereads the scenario's own file, so hand edits made while the game
-        // runs are picked up, then makes it the profile the menu edits.
-        // With ScenariosShareSetup on, the scenario uses and changes the main
-        // setup instead, and only its own rules are added.
         internal void ActivateScenario(Scenario scenario)
         {
-            try
-            {
-                ScenarioProfile profile;
-                if (selection.Settings.ScenariosShareSetup)
-                {
-                    // Cannot fail, and sets the new rules after clearing the old.
-                    ClearScenarioRules();
-                    profile = new ScenarioProfile(scenario, selection, startingOptions, Config);
-                }
-                else
-                {
-                    if (!profiles.TryGetValue(scenario.Id, out profile))
-                        profiles[scenario.Id] = profile = new ScenarioProfile(scenario, selection.Settings);
-                    else profile.Reload(selection.Settings);
-                    // Only once the switch can no longer fail.
-                    ClearScenarioRules();
-                }
-                activeProfile = profile;
-            }
-            catch (Exception exception)
-            {
-                Error("The " + scenario.Name + " scenario settings could not be loaded.", exception);
-                return;
-            }
+            ActiveScenario = scenario;
+            ReadSetup();
             ProfileChanged?.Invoke();
         }
 
         internal void DeactivateScenario()
         {
-            if (activeProfile == null) return;
-            ClearScenarioRules();
-            activeProfile = null;
-            ProfileChanged?.Invoke();
+            if (ActiveScenario != null) ActivateScenario(null);
         }
 
-        // A shared scenario sets its rules on the main settings; they are
-        // never saved, and leaving the scenario removes them.
-        private void ClearScenarioRules()
+        // Read the shared setup first. Scenario presets live only in the menu
+        // objects and are reapplied when loading a profile during a scenario.
+        private void ReadSetup()
         {
-            selection.Settings.PortlessOnly = false;
-            selection.Settings.ScenarioBoneIsle = false;
+            selection.Read();
+            startingOptions.Read();
+            Settings.PortlessOnly = ActiveScenario?.Portless == true;
+            Settings.ScenarioBoneIsle = ActiveScenario?.AllowBoneIsle == true;
+            ActiveScenario?.Defaults(Settings, StartOptions);
         }
 
         internal List<SetupProfile> ListSetupProfiles() => setupProfiles.List();
@@ -159,7 +131,7 @@ namespace NewBeginnings
 
         // Profiles are snapshots of your own setup; a scenario's setup can
         // carry restrictions, so it can load a profile but not save one.
-        internal bool CanSaveSetupProfile => activeProfile == null;
+        internal bool CanSaveSetupProfile => ActiveScenario == null;
 
         internal SetupProfile SaveSetupProfile(string name)
         {
@@ -170,12 +142,9 @@ namespace NewBeginnings
             return setupProfiles.Save(name, Config);
         }
 
-        // Copies the profile onto the current setup: a scenario's own file,
-        // or the main file (also when a scenario shares it), then rereads it
-        // so the menu and the next start use it.
         internal void LoadSetupProfile(SetupProfile profile)
         {
-            var target = activeProfile?.File ?? Config;
+            var target = Config;
             var saveOnSet = target.SaveOnConfigSet;
             WriteConfig(() =>
             {
@@ -187,12 +156,7 @@ namespace NewBeginnings
                 }
                 finally { target.SaveOnConfigSet = saveOnSet; }
             });
-            if (activeProfile != null && !activeProfile.Shared)
-            {
-                activeProfile.Reload(selection.Settings);
-                SettingsReloaded?.Invoke();
-            }
-            else ReloadSettings();
+            ReloadSettings(reapplyScenario: true);
         }
 
         internal void DeleteSetupProfile(SetupProfile profile) => setupProfiles.Delete(profile);
@@ -217,15 +181,17 @@ namespace NewBeginnings
             ReloadSettings();
         }
 
-        private void ReloadSettings()
+        private void ReloadSettings(bool reapplyScenario = false)
         {
             try
             {
-                selection.Read();
-                startingOptions.Read();
-                // A changed ScenariosShareSetup applies to the open scenario now.
-                if (activeProfile != null && activeProfile.Shared != selection.Settings.ScenariosShareSetup)
-                    ActivateScenario(activeProfile.Scenario);
+                if (reapplyScenario) ReadSetup();
+                else
+                {
+                    // A live shared edit must not reset customized scenario choices.
+                    selection.Read(ActiveScenario);
+                    startingOptions.Read(ActiveScenario);
+                }
                 SettingsReloaded?.Invoke();
             }
             catch (Exception exception)

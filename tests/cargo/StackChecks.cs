@@ -427,8 +427,8 @@ namespace NewBeginnings
             RunEmptyRosterChecks();
         }
 
-        // Supplies are placed only after the free starting shipyard and its
-        // short hold, and the wait never counts toward the setup deadline.
+        // Supplies are placed only after the free starting shipyard closes,
+        // and the wait never counts toward the setup deadline.
         static void RunShipyardHoldChecks()
         {
             Reset();

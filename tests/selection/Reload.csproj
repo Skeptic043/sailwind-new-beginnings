@@ -29,6 +29,8 @@
     <Compile Include="../../src/StartingOptions.cs" />
     <Compile Include="../../src/IndividualExclusions.cs" />
     <Compile Include="../../src/SetupProfiles.cs" />
+    <Compile Include="../../src/ProfileMenuSettings.cs" />
+    <Compile Include="../../src/Scenarios.cs" />
     <Compile Include="ProfileChecks.cs" />
   </ItemGroup>
   <ItemGroup>
