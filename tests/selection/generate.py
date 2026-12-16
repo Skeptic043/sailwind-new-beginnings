@@ -121,6 +121,8 @@ internal enum EquipmentFilter { All, Tools, Supplies, Furniture, Cargo, ModsSmal
 // Doubles for the Unity panels: fields and Unity-only calls are stand-ins;
 // the reload, amount and parse members are extracted verbatim.
 internal sealed class StartingOptionsUiDouble {
+internal sealed class VirtualCrewUiDouble { internal bool IsOpen; internal void Close() => IsOpen = false; }
+internal VirtualCrewUiDouble virtualCrewUi = new VirtualCrewUiDouble();
 internal bool IsOpen; internal StartingOptionsSettings draft; internal readonly string[] amounts = new string[4];
 internal int tab = 2; internal int ShowTabCalls;
 private void ShowTab(int index) => ShowTabCalls++;

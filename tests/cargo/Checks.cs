@@ -222,6 +222,33 @@ namespace NewBeginnings
             Check(plan.Placed.Count == 6 && plan.Overflow.Count == 0, "small crates failed to pack into reachable hold");
             Check(plan.Placed.TrueForAll(s => s.LocalBottomCenter.y >= 2.0f && s.LocalBottomCenter.x <= 7 * 0.25f),
                 "a small crate was placed in the bilge void or behind a bulkhead wall");
+
+            // Closed-hatch ship (e.g., Swan): no open stairs from top deck, full-height
+            // berth deck below (1.9 m headroom, 64 cells) plus low-headroom sub-hatch
+            // hold (1.05 m headroom) and a tiny isolated compartment (9 cells).
+            var closedHatchCells = new List<BoatDeckCell>();
+            for (var ix = 0; ix <= 7; ix++)
+            for (var iz = 0; iz <= 7; iz++)
+            {
+                closedHatchCells.Add(MakeCell(ix, iz, 4.0f, float.PositiveInfinity, true));
+                closedHatchCells.Add(MakeCell(ix, iz, 2.0f, 3.9f, false)); // berth deck (1.9 m headroom, 64 cells)
+                closedHatchCells.Add(MakeCell(ix, iz, 0.9f, 1.95f, false)); // sub-hatch compartment (1.05 m headroom)
+            }
+            for (var ix = 10; ix <= 12; ix++)
+            for (var iz = 1; iz <= 3; iz++)
+                closedHatchCells.Add(MakeCell(ix, iz, 2.0f, 3.9f, false)); // tiny isolated cubby (9 cells)
+
+            var closedReachable = BoatCargoPlanner.FilterReachableCells(closedHatchCells);
+            Check(closedReachable.Exists(c => !c.OpenDeck && MathF.Abs(c.FloorY - 2.0f) < 0.01f && c.Ix <= 7),
+                "full-height below-deck room under a closed hatch was dropped");
+            Check(closedReachable.TrueForAll(c => c.FloorY >= 1.99f),
+                "low-headroom sub-hatch compartment leaked into reachable cells");
+            Check(closedReachable.TrueForAll(c => c.Ix <= 7),
+                "tiny isolated compartment leaked into reachable cells");
+
+            var closedPlan = new BoatCargoPlanner(closedReachable).Plan(smallCrates);
+            Check(closedPlan.Placed.Count == 6 && closedPlan.Placed.TrueForAll(s => s.LocalBottomCenter.y < 3.9f),
+                "cargo on a closed-hatch ship was placed on top deck instead of below deck");
         }
 
         static bool InvokeDestroyPrefix(ShipItem item)

@@ -24,7 +24,7 @@ Choose a port and boat or randomize either or both, then press `Continue` to sta
 
 The money menu allows you to multiply your starting cash, with overrides to set a specific amount of each currency. For reputation, you can select your starting region reputation level and/or set specific levels for each region. In the Items & Cargo tab you can choose which items and cargo you wish to spawn with. The `Random loadout` button allows you to replace your chosen equipment and standard supplies with random equipment. A barrel of water, a crate of food and, unless the roll already included one, a compass for your region are always added to random equipment.
 
-When [Climate](https://github.com/bryon82/SailwindClimate), [Sail Damage](https://github.com/FluffyJesus/Sail-Damage), [FurstMate](https://github.com/Dixiecapt/FurstMate) or [Ship Shuffle](https://github.com/Skeptic043/ship-shuffle) are installed, a `Mods` tab appears in `Starting options` with optional toggles and settings.
+When [Climate](https://github.com/bryon82/SailwindClimate), [Sail Damage](https://github.com/FluffyJesus/Sail-Damage), [FurstMate](https://github.com/Dixiecapt/FurstMate), [Ship Shuffle](https://github.com/Skeptic043/ship-shuffle) or [Virtual Crew](https://github.com/JohnGilb/SailwindVirtualCrew) are installed, a `Mods` tab appears in `Starting options` with optional toggles and settings.
 
 Ports added by other mods are discovered automatically for spawning. When added ports are detected, `Mod ports` includes them in Random Port, or you can select one manually.
 
@@ -65,6 +65,8 @@ Port and boat selection has been tested with [Scrambled Seas: NANDbrew Edition](
 - [Old Chronian](https://github.com/Aquilarts/OldChronian)
 - [Dinghies](https://github.com/alesparise/Dinghies-Sailwind-Mod)
 - [Age of Exploration](https://github.com/winterspices/AgeOfExploration)
+- [Swan](https://github.com/Regnion/Swan-class_Sloop-of-War)
+- [San Juan](https://github.com/FluffyJesus/San_Juan)
 
 Boats from other mods that aren't on this list are sorted into Small, Medium or Large by hull size when possible so they can come up in random boat selection. Any that can't be measured stay available for manual selection.
 

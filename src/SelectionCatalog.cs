@@ -108,23 +108,28 @@ namespace NewBeginnings
         // The Shattered Seas prefabs declare Clipper as Shroud Large (153) and
         // Sh'ba as Shroud Small (160); Sh'ba's cloned name is also live-logged.
         // Old Chronian identities come from its distributed prefabs and loader;
-        // Santa Maria's and Asturias's cloned names are live-logged. Other detected boats are
-        // sized from their hull. Leopard's separate cutter remains manual-only.
+        // Santa Maria's and Asturias's cloned names and San Juan's name are live-logged;
+        // Cagafuego's follows Age of Exploration's prefab name and clone pattern. A null
+        // size keeps the hull measurement. Other detected boats are sized from their
+        // hull. Leopard's separate cutter remains manual-only.
         private const string UnknownBoatOrigin = "Other / unclassified";
-        private static readonly Dictionary<int, Tuple<string, BoatSize, string, string>> ModBoats =
-            new Dictionary<int, Tuple<string, BoatSize, string, string>>
+        private static readonly Dictionary<int, Tuple<string, BoatSize?, string, string>> ModBoats =
+            new Dictionary<int, Tuple<string, BoatSize?, string, string>>
             {
-                { 144, Tuple.Create("BOAT happybayboat (144)(Clone)", BoatSize.Medium, "Happy Bay Boat", "Happy Bay Boat") },
-                { 153, Tuple.Create("BOAT Shroud Large(Clone)", BoatSize.Large, "Clipper", "Shattered Seas") },
-                { 160, Tuple.Create("BOAT Shroud Small (160)(Clone)", BoatSize.Medium, "Sh'ba", "Shattered Seas") },
-                { 182, Tuple.Create("BOAT GLORIANA (182)(Clone)", BoatSize.Large, "Gloriana", "Old Chronian") },
-                { 187, Tuple.Create("BOAT CHRONIAN (187)(Clone)", BoatSize.Large, "Aelasyl", "Old Chronian") },
-                { 192, Tuple.Create("BOAT CAELANOR (192)(Clone)", BoatSize.Medium, "Caelanor", "Old Chronian") },
-                { 197, Tuple.Create("BOAT GALLUS (197)(Clone)", BoatSize.Small, "Gallus", "Old Chronian") },
-                { KnownSites.LeopardIndex, Tuple.Create(KnownSites.LeopardName, BoatSize.Large, "HMS Leopard", "HMS Leopard") },
-                { 222, Tuple.Create("BOAT SANTA MARIA (222)(Clone)", BoatSize.Medium, "Santa Maria", "Age of Exploration") },
-                { 227, Tuple.Create("BOAT ASTURIAS (227)(Clone)", BoatSize.Large, "Asturias", "Age of Exploration") },
-                { 275, Tuple.Create("FFL Paraw", BoatSize.Small, "Paraw", "Paraw") }
+                { 144, Tuple.Create<string, BoatSize?, string, string>("BOAT happybayboat (144)(Clone)", BoatSize.Medium, "Happy Bay Boat", "Happy Bay Boat") },
+                { 153, Tuple.Create<string, BoatSize?, string, string>("BOAT Shroud Large(Clone)", BoatSize.Large, "Clipper", "Shattered Seas") },
+                { 160, Tuple.Create<string, BoatSize?, string, string>("BOAT Shroud Small (160)(Clone)", BoatSize.Medium, "Sh'ba", "Shattered Seas") },
+                { 182, Tuple.Create<string, BoatSize?, string, string>("BOAT GLORIANA (182)(Clone)", BoatSize.Large, "Gloriana", "Old Chronian") },
+                { 187, Tuple.Create<string, BoatSize?, string, string>("BOAT CHRONIAN (187)(Clone)", BoatSize.Large, "Aelasyl", "Old Chronian") },
+                { 192, Tuple.Create<string, BoatSize?, string, string>("BOAT CAELANOR (192)(Clone)", BoatSize.Medium, "Caelanor", "Old Chronian") },
+                { 197, Tuple.Create<string, BoatSize?, string, string>("BOAT GALLUS (197)(Clone)", BoatSize.Small, "Gallus", "Old Chronian") },
+                { KnownSites.LeopardIndex, Tuple.Create<string, BoatSize?, string, string>(KnownSites.LeopardName, BoatSize.Large, "HMS Leopard", "HMS Leopard") },
+                { 222, Tuple.Create<string, BoatSize?, string, string>("BOAT SANTA MARIA (222)(Clone)", BoatSize.Medium, "Santa Maria", "Age of Exploration") },
+                { 227, Tuple.Create<string, BoatSize?, string, string>("BOAT ASTURIAS (227)(Clone)", BoatSize.Large, "Asturias", "Age of Exploration") },
+                { 232, Tuple.Create<string, BoatSize?, string, string>("BOAT CAGAFUEGO (232)(Clone)", null, "Cagafuego", "Age of Exploration") },
+                { 242, Tuple.Create<string, BoatSize?, string, string>("BOAT swan_class (242)", BoatSize.Large, "Swan", "Swan") },
+                { 260, Tuple.Create<string, BoatSize?, string, string>("BOAT SAN JUAN (260)", BoatSize.Large, "San Juan", "San Juan") },
+                { 275, Tuple.Create<string, BoatSize?, string, string>("FFL Paraw", BoatSize.Small, "Paraw", "Paraw") }
             };
 
         // The three stock boat families are sold in these home archipelagos.
@@ -436,6 +441,7 @@ namespace NewBeginnings
                 metadata.Size = modBoat.Item2;
                 metadata.DisplayName = modBoat.Item3;
                 metadata.OriginGroup = modBoat.Item4;
+                recognized = modBoat.Item2.HasValue;
             }
             // Leopard's loader also instantiates its separate onboard cutter.
             // Group its exact identity without adding a random size class.

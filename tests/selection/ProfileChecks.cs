@@ -27,7 +27,8 @@ internal static class ProfileChecks
         o.CurrencyMultiplier.ToString("R", CultureInfo.InvariantCulture), o.StartingReputation,
         string.Join(",", o.CurrencyOverrides.Select(v => v?.ToString(CultureInfo.InvariantCulture) ?? "-")),
         string.Join(",", o.FactionReputation), o.StandardSupplies, StartingOptionsConfig.WriteEquipment(o),
-        o.RandomLoadout, o.RandomBudget, o.StartWithCat, o.StartingSailDamage
+        o.RandomLoadout, o.RandomBudget, o.StartWithCat, o.StartingSailDamage,
+        StartingOptionsConfig.WriteVirtualCrew(o.VirtualCrew)
     });
 
     private static string Setup(Plugin p) => Setup(p.Settings, p.Exclusions, p.StartOptions);
@@ -49,6 +50,7 @@ internal static class ProfileChecks
         Set(plugin, "Starting Reputation Overrides", "Emerald", 6);
         Set(plugin, "Random Loadout", "Budget", 1500);
         Set(plugin, "Mod Integrations", "StartWithCat", true);
+        Set(plugin, "Mod Integrations", "VirtualCrewRoster", "Silas|2|1|3|4|3|2|5|3;Hanna%20Vane|3|2|4|3|4|5|4|5");
         var starts = new SelectionCatalog();
         starts.Ports.Add(new PortChoice { IdentityName = "Island", Pool = PortPool.AlAnkh });
         starts.Ports.Add(new PortChoice { IdentityName = "Bone Isle", Key = KnownSites.BoneIsleKey, Hidden = HiddenSite.BoneIsle });
@@ -87,6 +89,7 @@ internal static class ProfileChecks
         Set(plugin, "Starting Options", "AdditionalEquipment", "");
         Set(plugin, "Starting Currency Overrides", "Gold", "99999");
         Set(plugin, "Mod Integrations", "StartWithCat", false);
+        Set(plugin, "Mod Integrations", "VirtualCrewRoster", "");
         var testing = Setup(plugin);
         check(testing != real, "fixture: the testing setup must differ from the real one");
         var testingProfile = plugin.SaveSetupProfile("Testing");

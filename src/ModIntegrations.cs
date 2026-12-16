@@ -16,12 +16,14 @@ namespace NewBeginnings
         internal const string SailDamageId = "kap.saildamage";
         internal const string FurstMateId = "com.roy.furstmate";
         internal const string ShipShuffleId = "com.skeptic043.sailwind.shipshuffle";
+        internal const string VirtualCrewId = "com.zorkinian.virtualcrew";
 
         internal static bool HasClimate => IsLoaded(ClimateId);
         internal static bool HasSailDamage => IsLoaded(SailDamageId);
         internal static bool HasFurstMate => IsLoaded(FurstMateId);
         internal static bool HasShipShuffle => ShipShuffleEnabledEntry() != null;
-        internal static bool HasAny => HasClimate || HasSailDamage || HasFurstMate || HasShipShuffle;
+        internal static bool HasVirtualCrew => IsLoaded(VirtualCrewId);
+        internal static bool HasAny => HasClimate || HasSailDamage || HasFurstMate || HasShipShuffle || HasVirtualCrew;
 
         private static bool IsLoaded(string guid) =>
             Chainloader.PluginInfos != null &&
@@ -262,6 +264,146 @@ namespace NewBeginnings
             catch (Exception exception)
             {
                 Plugin.Instance?.Warn("FurstMate booby could not be spawned: " + exception.Message);
+            }
+        }
+
+        private static readonly System.Random VirtualCrewRng = new System.Random();
+        private static readonly string[] FallbackCrewNames =
+        {
+            "Silas", "Edmund", "Barnabas", "Gideon", "Margit", "Clara", "Tobias", "Hanna",
+            "Callum", "Nora", "Rowan", "Maren", "Arthur", "Beatrice", "Jude", "Elin"
+        };
+
+        private static Assembly VirtualCrewCoreAssembly()
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (string.Equals(asm.GetName().Name, "SailwindVirtualCrew.Core", StringComparison.OrdinalIgnoreCase))
+                    return asm;
+            }
+            return null;
+        }
+
+        internal static string PickRandomVirtualCrewName()
+        {
+            try
+            {
+                var core = VirtualCrewCoreAssembly();
+                var rosterType = core?.GetType("SailwindVirtualCrew.Core.CrewRoster", false);
+                var pool = rosterType != null
+                    ? AccessTools.Field(rosterType, "NamePool")?.GetValue(null) as string[]
+                    : null;
+                if (pool != null && pool.Length > 0)
+                {
+                    var picked = StartingCrewMember.CleanName(pool[VirtualCrewRng.Next(pool.Length)]);
+                    if (picked.Length > 0) return picked;
+                }
+            }
+            catch (Exception) { }
+            return FallbackCrewNames[VirtualCrewRng.Next(FallbackCrewNames.Length)];
+        }
+
+        internal static void ApplyVirtualCrew(ResolvedStart selected)
+        {
+            var roster = selected?.Options?.VirtualCrew;
+            if (roster == null || roster.Count == 0) return;
+            var assembly = PluginAssembly(VirtualCrewId);
+            if (assembly == null) return;
+            try
+            {
+                var core = VirtualCrewCoreAssembly() ?? assembly;
+                var managerType = assembly.GetType("SailwindVirtualCrew.VirtualCrewManager", false);
+                var crewmanType = core.GetType("SailwindVirtualCrew.Crewman", false)
+                    ?? assembly.GetType("SailwindVirtualCrew.Crewman", false);
+                var shipRoleType = core.GetType("SailwindVirtualCrew.ShipRole", false)
+                    ?? assembly.GetType("SailwindVirtualCrew.ShipRole", false);
+                var crewShiftType = core.GetType("SailwindVirtualCrew.CrewShift", false)
+                    ?? assembly.GetType("SailwindVirtualCrew.CrewShift", false);
+                var manager = managerType != null
+                    ? AccessTools.Property(managerType, "Instance")?.GetValue(null, null)
+                    : null;
+                var addToRoster = managerType != null && crewmanType != null
+                    ? AccessTools.Method(managerType, "AddToRoster", new[] { crewmanType })
+                    : null;
+                var crewRoster = manager != null
+                    ? AccessTools.Property(managerType, "Roster")?.GetValue(manager, null)
+                    : null;
+                var canJoin = crewRoster != null && shipRoleType != null
+                    ? AccessTools.Method(crewRoster.GetType(), "CanJoin",
+                        new[] { shipRoleType, typeof(string).MakeByRefType() })
+                    : null;
+                var ctor = crewmanType != null && shipRoleType != null && crewShiftType != null
+                    ? crewmanType.GetConstructor(new[]
+                    {
+                        typeof(string), shipRoleType,
+                        typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int),
+                        typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int),
+                        typeof(float), typeof(string), typeof(int), crewShiftType, typeof(bool)
+                    })
+                    : null;
+                var setStaminaMax = crewmanType != null
+                    ? AccessTools.Method(crewmanType, "SetStaminaToMax", Type.EmptyTypes)
+                    : null;
+                if (manager == null || addToRoster == null || ctor == null)
+                {
+                    Plugin.Instance?.Warn("Virtual Crew integration could not find VirtualCrewManager or Crewman members; starting crew was skipped.");
+                    return;
+                }
+
+                var added = 0;
+                foreach (var spec in roster)
+                {
+                    if (spec == null) continue;
+                    var roleValue = Enum.ToObject(shipRoleType, spec.Role);
+                    var shiftValue = Enum.ToObject(crewShiftType, spec.Shift);
+                    if (canJoin != null)
+                    {
+                        var args = new object[] { roleValue, null };
+                        if (!(bool)canJoin.Invoke(crewRoster, args))
+                        {
+                            Plugin.Instance?.Warn("Virtual Crew skipped starting crew member " +
+                                (string.IsNullOrEmpty(spec.Name) ? spec.RoleLabel : spec.Name) + ": " +
+                                (args[1] as string ?? "cannot join roster"));
+                            continue;
+                        }
+                    }
+                    var name = StartingCrewMember.CleanName(spec.Name);
+                    if (name.Length == 0) name = PickRandomVirtualCrewName();
+                    var str = StartingCrewMember.ClampStat(spec.Strength);
+                    var dex = StartingCrewMember.ClampStat(spec.Dexterity);
+                    var con = StartingCrewMember.ClampStat(spec.Constitution);
+                    var intel = StartingCrewMember.ClampStat(spec.Intelligence);
+                    var wis = StartingCrewMember.ClampStat(spec.Wisdom);
+                    var cha = StartingCrewMember.ClampStat(spec.Charisma);
+                    var crewman = ctor.Invoke(new object[]
+                    {
+                        name, roleValue,
+                        str, dex, con, intel, wis, cha,
+                        str, dex, con, intel, wis, cha,
+                        -1f, null, -1, shiftValue, false
+                    });
+                    setStaminaMax?.Invoke(crewman, null);
+                    addToRoster.Invoke(manager, new[] { crewman });
+                    added++;
+                }
+
+                if (added > 0)
+                {
+                    var vcPluginType = assembly.GetType("SailwindVirtualCrew.Plugin", false);
+                    var vcPlugin = vcPluginType != null
+                        ? AccessTools.Property(vcPluginType, "Instance")?.GetValue(null, null)
+                        : null;
+                    if (vcPlugin != null)
+                    {
+                        var scan = AccessTools.Method(vcPluginType, "RequestVesselScan", Type.EmptyTypes);
+                        scan?.Invoke(vcPlugin, null);
+                    }
+                    Plugin.Instance?.Report($"Added {added} starting crew member(s) via Virtual Crew.");
+                }
+            }
+            catch (Exception exception)
+            {
+                Plugin.Instance?.Warn("Virtual Crew starting roster could not be applied: " + exception.Message);
             }
         }
     }

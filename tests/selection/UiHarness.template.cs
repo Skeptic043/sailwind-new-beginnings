@@ -64,6 +64,8 @@ class UiHarness
     // Real panel navigation/draft lifetime; only visual refresh, scene objects and equipment discovery are doubled.
     class PanelHarness
     {
+        internal sealed class VirtualCrewDouble { internal bool IsOpen; internal void Close() => IsOpen = false; }
+        internal VirtualCrewDouble virtualCrewUi = new();
         internal UiHarness owner;
         internal bool IsOpen;
         internal StartingOptionsSettings draft;

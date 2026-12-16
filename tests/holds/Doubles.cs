@@ -56,7 +56,8 @@ class Shipyard
 
 static class StartupShipyard
 {
-    internal static bool IsActiveYard(Shipyard yard) => false;
+    internal static Shipyard activeYard;
+    internal static bool IsActiveYard(Shipyard yard) => yard != null && ReferenceEquals(yard, activeYard);
 }
 
 class SaveLoadManager

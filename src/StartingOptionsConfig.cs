@@ -26,6 +26,7 @@ namespace NewBeginnings
         private readonly ConfigEntry<bool> startWithShepherd;
         private readonly ConfigEntry<bool> startWithCat;
         private readonly ConfigEntry<bool> startWithBooby;
+        private readonly ConfigEntry<string> virtualCrew;
         private readonly ConfigWarnings warnings = new ConfigWarnings();
         private static readonly string[] Keys = { "AlAnkh", "Emerald", "Aestrin", "Gold" };
 
@@ -73,6 +74,8 @@ namespace NewBeginnings
                 "Start with a Tavern Cat aboard when FurstMate is installed.");
             startWithBooby = file.Bind("Mod Integrations", "StartWithBooby", false,
                 "Start with a tamed Wild Booby aboard when FurstMate is installed.");
+            virtualCrew = file.Bind("Mod Integrations", "VirtualCrewRoster", "",
+                "Starting crew members when Virtual Crew is installed. Encoded as name|role|shift|str|dex|con|int|wis|cha, separated by semicolons. Edit with the new-game menu.");
             Read();
         }
 
@@ -131,6 +134,7 @@ namespace NewBeginnings
             Settings.StartWithShepherd = startWithShepherd.Value;
             Settings.StartWithCat = startWithCat.Value;
             Settings.StartWithBooby = startWithBooby.Value;
+            ReadVirtualCrew(virtualCrew.Value, Settings.VirtualCrew, warnings.Warn);
             Settings.CurrencyMultiplier = multiplier.Value;
             if (float.IsNaN(multiplier.Value) || float.IsInfinity(multiplier.Value) ||
                 multiplier.Value < 0f || multiplier.Value > 100f)
@@ -198,6 +202,88 @@ namespace NewBeginnings
         internal static string WriteEquipment(StartingOptionsSettings settings) =>
             WriteQuantities(settings.EquipmentQuantities);
 
+        internal static void ReadVirtualCrew(string value, List<StartingCrewMember> target,
+            Action<string> warn = null)
+        {
+            warn = warn ?? (message => Plugin.Instance?.Warn(message));
+            target.Clear();
+            var firstOfficers = 0;
+            foreach (var token in (value ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = token.Split('|');
+                if (parts.Length != 9)
+                {
+                    warn("Ignored malformed Virtual Crew entry.");
+                    continue;
+                }
+                string name;
+                try { name = StartingCrewMember.CleanName(Uri.UnescapeDataString(parts[0])); }
+                catch (UriFormatException)
+                {
+                    warn("Ignored Virtual Crew entry with malformed name.");
+                    continue;
+                }
+                if (!int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var role) ||
+                    role < 0 || role >= StartingCrewMember.RoleNames.Length ||
+                    !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var shift) ||
+                    shift < 0 || shift >= StartingCrewMember.ShiftNames.Length ||
+                    !int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out var str) ||
+                    !int.TryParse(parts[4], NumberStyles.None, CultureInfo.InvariantCulture, out var dex) ||
+                    !int.TryParse(parts[5], NumberStyles.None, CultureInfo.InvariantCulture, out var con) ||
+                    !int.TryParse(parts[6], NumberStyles.None, CultureInfo.InvariantCulture, out var intel) ||
+                    !int.TryParse(parts[7], NumberStyles.None, CultureInfo.InvariantCulture, out var wis) ||
+                    !int.TryParse(parts[8], NumberStyles.None, CultureInfo.InvariantCulture, out var cha))
+                {
+                    warn("Ignored Virtual Crew entry with invalid role, shift or stats.");
+                    continue;
+                }
+                if (role == StartingCrewMember.FirstOfficerRole)
+                {
+                    if (firstOfficers >= StartingCrewMember.MaxFirstOfficers)
+                    {
+                        warn("Ignored extra First Officer in Virtual Crew roster (maximum two allowed).");
+                        continue;
+                    }
+                    firstOfficers++;
+                }
+                target.Add(new StartingCrewMember
+                {
+                    Name = name,
+                    Role = role,
+                    Shift = shift,
+                    Strength = StartingCrewMember.ClampStat(str),
+                    Dexterity = StartingCrewMember.ClampStat(dex),
+                    Constitution = StartingCrewMember.ClampStat(con),
+                    Intelligence = StartingCrewMember.ClampStat(intel),
+                    Wisdom = StartingCrewMember.ClampStat(wis),
+                    Charisma = StartingCrewMember.ClampStat(cha)
+                });
+            }
+        }
+
+        internal static string WriteVirtualCrew(List<StartingCrewMember> roster)
+        {
+            if (roster == null || roster.Count == 0) return "";
+            var entries = new List<string>(roster.Count);
+            foreach (var m in roster)
+            {
+                if (m == null) continue;
+                entries.Add(string.Join("|", new[]
+                {
+                    Uri.EscapeDataString(StartingCrewMember.CleanName(m.Name)),
+                    m.Role.ToString(CultureInfo.InvariantCulture),
+                    m.Shift.ToString(CultureInfo.InvariantCulture),
+                    StartingCrewMember.ClampStat(m.Strength).ToString(CultureInfo.InvariantCulture),
+                    StartingCrewMember.ClampStat(m.Dexterity).ToString(CultureInfo.InvariantCulture),
+                    StartingCrewMember.ClampStat(m.Constitution).ToString(CultureInfo.InvariantCulture),
+                    StartingCrewMember.ClampStat(m.Intelligence).ToString(CultureInfo.InvariantCulture),
+                    StartingCrewMember.ClampStat(m.Wisdom).ToString(CultureInfo.InvariantCulture),
+                    StartingCrewMember.ClampStat(m.Charisma).ToString(CultureInfo.InvariantCulture)
+                }));
+            }
+            return string.Join(";", entries.ToArray());
+        }
+
         private static string WriteQuantities(Dictionary<string, int> quantities) =>
             string.Join(";", quantities.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => Uri.EscapeDataString(pair.Key) + "=" + pair.Value.ToString(CultureInfo.InvariantCulture)).ToArray());
@@ -232,6 +318,7 @@ namespace NewBeginnings
             startWithShepherd.Value = Settings.StartWithShepherd;
             startWithCat.Value = Settings.StartWithCat;
             startWithBooby.Value = Settings.StartWithBooby;
+            virtualCrew.Value = WriteVirtualCrew(Settings.VirtualCrew);
             file.Save();
         }
     }

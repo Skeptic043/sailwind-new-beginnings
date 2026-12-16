@@ -195,6 +195,27 @@ static class Checks
         Check(!serviced.ContainsKey(OffshoreHoldSave.Key), "service admission persisted hold before next physics tick");
         f.Load(serviced);
         Check(!OffshoreHold.TryGetHold(out _, out _, out _, out _), "reload restored hold after shipyard use");
+        // Free starting shipyard sets both currentShipyard and currentBoat
+        // (to the boat's worldBoat child) on admission; OffshoreHold must
+        // survive the visit and resume holding after discharge.
+        f = new Fixture();
+        var startupYard = new Shipyard { ship = f.body.gameObject };
+        StartupShipyard.activeYard = startupYard;
+        GameState.currentShipyard = startupYard;
+        GameState.currentBoat = BoardedChild(f.body);
+        f.body.isKinematic = true;
+        Tick(f.keeper);
+        Check(!f.keeper.Destroyed && OffshoreHold.TryGetHold(out _, out _, out _, out _),
+            "startup shipyard admission destroyed offshore hold");
+        StartupShipyard.activeYard = null;
+        GameState.currentShipyard = null;
+        GameState.currentBoat = null;
+        f.body.isKinematic = false;
+        f.body.position -= Vector3.right * 2;
+        Tick(f.keeper);
+        Check(!f.keeper.Destroyed && f.body.LastForce.x > 0,
+            "offshore hold did not resume holding after startup shipyard discharge");
+
         Console.WriteLine($"PASS {count} whole-source offshore save/restore checks. Native/Unity boundaries are doubles, no live game save or physics acceptance.");
     }
 }

@@ -88,13 +88,15 @@ namespace NewBeginnings
             return Vector3.ClampMagnitude(direction * (distance - 0.25f - outwardSpeed * 2f), 1f);
         }
 
-        private static bool UserHasTakenControl(Rigidbody heldBody) =>
+        private static bool UserHasTakenControl(Rigidbody heldBody)
+        {
+            if (StartupShipyard.IsActiveYard(GameState.currentShipyard)) return false;
             // Native boarding stores the hull's immediate worldBoat child.
             // Ancestor matching would also accept a separate boat nested here.
-            GameState.currentBoat != null && (GameState.currentBoat == heldBody.transform ||
+            return GameState.currentBoat != null && (GameState.currentBoat == heldBody.transform ||
                 GameState.currentBoat.parent == heldBody.transform) || GameState.currentShipyard != null &&
-                !StartupShipyard.IsActiveYard(GameState.currentShipyard) &&
                 GameState.currentShipyard.GetCurrentBoat() == heldBody.gameObject;
+        }
 
         private static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

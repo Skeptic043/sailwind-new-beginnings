@@ -58,6 +58,8 @@ namespace NewBeginnings
         internal const float HeadroomMargin = 0.04f;
         internal const float MaxFloorSlopeDelta = 0.25f;
         internal const float MinWalkableHeadroom = 1.10f;
+        internal const float MinEnclosedDeckHeadroom = 1.50f;
+        internal const int MinEnclosedDeckCells = 24;
         internal const float MaxWalkStepHeight = 0.70f;
         internal const float MinTransitOverlap = 0.90f;
         internal const float MinReachOverlap = 0.50f;
@@ -150,45 +152,79 @@ namespace NewBeginnings
             var dx = new[] { -1, 1, 0, 0 };
             var dz = new[] { 0, 0, -1, 1 };
 
-            while (queue.Count > 0)
+            void FloodFrom(Queue<BoatDeckCell> pending, HashSet<BoatDeckCell> target)
             {
-                var current = queue.Dequeue();
-                var currentHeadroom = current.CeilingY - current.FloorY;
-                if (currentHeadroom < MinWalkableHeadroom)
-                    continue;
-
-                for (var d = 0; d < 4; d++)
+                while (pending.Count > 0)
                 {
-                    var key = CellKey(current.Ix + dx[d], current.Iz + dz[d]);
-                    if (!byColumn.TryGetValue(key, out var neighbors))
+                    var current = pending.Dequeue();
+                    var currentHeadroom = current.CeilingY - current.FloorY;
+                    if (currentHeadroom < MinWalkableHeadroom)
                         continue;
 
-                    for (var j = 0; j < neighbors.Count; j++)
+                    for (var d = 0; d < 4; d++)
                     {
-                        var next = neighbors[j];
-                        if (reached.Contains(next))
-                            continue;
-                        if (Mathf.Abs(next.FloorY - current.FloorY) > MaxWalkStepHeight)
+                        var key = CellKey(current.Ix + dx[d], current.Iz + dz[d]);
+                        if (!byColumn.TryGetValue(key, out var neighbors))
                             continue;
 
-                        var overlapBottom = Mathf.Max(current.FloorY, next.FloorY);
-                        var overlapTop = Mathf.Min(current.CeilingY, next.CeilingY);
-                        var overlap = overlapTop - overlapBottom;
-                        var nextHeadroom = next.CeilingY - next.FloorY;
-                        var requiredOverlap = nextHeadroom >= MinWalkableHeadroom
-                            ? MinTransitOverlap
-                            : MinReachOverlap;
-                        if (overlap < requiredOverlap)
-                            continue;
+                        for (var j = 0; j < neighbors.Count; j++)
+                        {
+                            var next = neighbors[j];
+                            if (target.Contains(next) || reached.Contains(next))
+                                continue;
+                            if (Mathf.Abs(next.FloorY - current.FloorY) > MaxWalkStepHeight)
+                                continue;
 
-                        var probeY = overlapBottom + Mathf.Min(0.45f, overlap * 0.5f);
-                        if (isBlockedBetween != null && isBlockedBetween(current, next, probeY))
-                            continue;
+                            var overlapBottom = Mathf.Max(current.FloorY, next.FloorY);
+                            var overlapTop = Mathf.Min(current.CeilingY, next.CeilingY);
+                            var overlap = overlapTop - overlapBottom;
+                            var nextHeadroom = next.CeilingY - next.FloorY;
+                            var requiredOverlap = nextHeadroom >= MinWalkableHeadroom
+                                ? MinTransitOverlap
+                                : MinReachOverlap;
+                            if (overlap < requiredOverlap)
+                                continue;
 
-                        if (reached.Add(next) && nextHeadroom >= MinWalkableHeadroom)
-                            queue.Enqueue(next);
+                            var probeY = overlapBottom + Mathf.Min(0.45f, overlap * 0.5f);
+                            if (isBlockedBetween != null && isBlockedBetween(current, next, probeY))
+                                continue;
+
+                            if (target.Add(next) && nextHeadroom >= MinWalkableHeadroom)
+                                pending.Enqueue(next);
+                        }
                     }
                 }
+            }
+
+            FloodFrom(queue, reached);
+
+            // Ships whose companionways or main hatches spawn closed (such as Swan)
+            // seal off real standing-headroom below-deck rooms from open-deck seeds.
+            // Admit an unreached interior component only when it has a substantial
+            // standing-headroom floor (>= 1.50 m headroom, >= 24 interior cells),
+            // leaving sealed bilges and tiny sub-hatch compartments excluded.
+            var visitedEnclosed = new HashSet<BoatDeckCell>();
+            for (var i = 0; i < allCells.Count; i++)
+            {
+                var start = allCells[i];
+                if (start.OpenDeck || !start.StrictInterior || reached.Contains(start) || visitedEnclosed.Contains(start))
+                    continue;
+                if (start.CeilingY - start.FloorY < MinEnclosedDeckHeadroom)
+                    continue;
+
+                var component = new HashSet<BoatDeckCell> { start };
+                var componentQueue = new Queue<BoatDeckCell>();
+                componentQueue.Enqueue(start);
+                FloodFrom(componentQueue, component);
+                visitedEnclosed.UnionWith(component);
+
+                var standingInteriorCount = 0;
+                foreach (var cell in component)
+                    if (!cell.OpenDeck && cell.StrictInterior && cell.CeilingY - cell.FloorY >= MinEnclosedDeckHeadroom)
+                        standingInteriorCount++;
+
+                if (standingInteriorCount >= MinEnclosedDeckCells)
+                    reached.UnionWith(component);
             }
 
             return allCells.Where(reached.Contains).ToList();
@@ -572,8 +608,19 @@ namespace NewBeginnings
                 .First().Key;
 
             var embarkCol = itemEmbark.GetComponent<Collider>();
-            var embarkBounds = embarkCol != null && embarkCol.enabled ? embarkCol.bounds : default(Bounds);
-            var hasEmbarkBounds = embarkCol != null && embarkCol.enabled && embarkBounds.size.sqrMagnitude > 0.01f;
+            var embarkBounds = default(Bounds);
+            var hasEmbarkBounds = false;
+            foreach (var embark in embarks)
+            {
+                var cols = embark.GetComponents<Collider>();
+                for (var ci = 0; ci < cols.Length; ci++)
+                {
+                    var c = cols[ci];
+                    if (c == null || !c.enabled || c.bounds.size.sqrMagnitude <= 0.01f) continue;
+                    if (!hasEmbarkBounds) { embarkBounds = c.bounds; hasEmbarkBounds = true; }
+                    else embarkBounds.Encapsulate(c.bounds);
+                }
+            }
 
             var cells = new List<BoatDeckCell>();
             var standing = new List<Vector3>();

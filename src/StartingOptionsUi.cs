@@ -198,9 +198,11 @@ namespace NewBeginnings
         private MenuUiButton seasonButton;
         private MenuUiButton sailDamageButton;
         private MenuUiButton shipShuffleButton;
+        private MenuUiButton virtualCrewButton;
         private MenuUiButton shepherdButton;
         private MenuUiButton catButton;
         private MenuUiButton boobyButton;
+        private VirtualCrewUi virtualCrewUi;
         private TextMesh message, scenarioNotice;
         private TextMesh multiplierLabel;
         private TextMesh equipmentSummary;
@@ -423,20 +425,20 @@ namespace NewBeginnings
         private void BuildModsPage()
         {
             modsPage = Page("Mods");
-            var y = .28f;
+            var y = .34f;
             if (ModIntegrations.HasClimate)
             {
-                seasonButton = Button(modsPage.transform, "Starting season", "", 0f, y, 2.60f, .42f, () =>
+                seasonButton = Button(modsPage.transform, "Starting season", "", 0f, y, 2.60f, .38f, () =>
                 {
                     draft.StartingSeason = (draft.StartingSeason + 1) % StartingOptionsSettings.SeasonNames.Length;
                     RefreshMods();
                 });
                 seasonButton.description = "Choose the starting season for Climate. Selecting a season advances the starting day to match.";
-                y -= .28f;
+                y -= .22f;
             }
             if (ModIntegrations.HasSailDamage)
             {
-                sailDamageButton = Button(modsPage.transform, "Starting sail damage", "", 0f, y, 2.60f, .42f, () =>
+                sailDamageButton = Button(modsPage.transform, "Starting sail damage", "", 0f, y, 2.60f, .38f, () =>
                 {
                     var levels = StartingOptionsSettings.ValidSailDamageLevels;
                     var current = Array.IndexOf(levels, draft.StartingSailDamage);
@@ -444,21 +446,37 @@ namespace NewBeginnings
                     RefreshMods();
                 });
                 sailDamageButton.description = "Set starting sail wear for Sail Damage (Off, 25%, 50% or 75%).";
-                y -= .28f;
+                y -= .22f;
             }
             if (ModIntegrations.HasShipShuffle)
             {
-                shipShuffleButton = Button(modsPage.transform, "Ship Shuffle", "", 0f, y, 2.60f, .42f, () =>
+                shipShuffleButton = Button(modsPage.transform, "Ship Shuffle", "", 0f, y, 2.60f, .38f, () =>
                 {
                     ModIntegrations.SetShipShuffleEnabled(!ModIntegrations.GetShipShuffleEnabled());
                     RefreshMods();
                 });
                 shipShuffleButton.description = "Toggle Ship Shuffle on or off for new games.";
-                y -= .28f;
+                y -= .22f;
+            }
+            if (ModIntegrations.HasVirtualCrew)
+            {
+                virtualCrewUi = VirtualCrewUi.Create(owner, transform, () =>
+                {
+                    contentRoot.SetActive(true);
+                    RefreshMods();
+                });
+                virtualCrewButton = Button(modsPage.transform, "Virtual Crew", "", 0f, y, 2.60f, .38f, () =>
+                {
+                    if (draft == null || virtualCrewUi == null) return;
+                    contentRoot.SetActive(false);
+                    virtualCrewUi.Open(draft.VirtualCrew);
+                });
+                virtualCrewButton.description = "Create and customize starting crew members for Virtual Crew.";
+                y -= .22f;
             }
             if (ModIntegrations.HasFurstMate)
             {
-                owner.MakeLabel(modsPage.transform, "Starting pets header", "Starting pets (FurstMate)", 0f, y + .06f, .010f);
+                owner.MakeLabel(modsPage.transform, "Starting pets header", "Starting pets (FurstMate)", 0f, y + .04f, .010f);
                 y -= .10f;
                 shepherdButton = Button(modsPage.transform, "Start with Shepherd", "", -1.02f, y, .96f, .40f, () =>
                 {
@@ -502,6 +520,13 @@ namespace NewBeginnings
             {
                 MenuUi.SetButtonText(shipShuffleButton, "Ship Shuffle: " + (ModIntegrations.GetShipShuffleEnabled() ? "On" : "Off"));
                 MenuUi.ButtonText(shipShuffleButton).transform.localScale = Vector3.one * .011f;
+            }
+            if (virtualCrewButton != null)
+            {
+                var count = draft.VirtualCrew.Count;
+                var label = count == 0 ? "None" : count == 1 ? "1 crew" : count + " crew";
+                MenuUi.SetButtonText(virtualCrewButton, "Virtual Crew: " + label);
+                MenuUi.ButtonText(virtualCrewButton).transform.localScale = Vector3.one * .011f;
             }
             if (shepherdButton != null)
             {
@@ -569,6 +594,7 @@ namespace NewBeginnings
         internal void Close(bool save)
         {
             if (!IsOpen) return;
+            if (virtualCrewUi != null && virtualCrewUi.IsOpen) virtualCrewUi.Close();
             owner.CloseExclusions();
             Blur();
             if (save)
@@ -597,6 +623,7 @@ namespace NewBeginnings
         {
             var saved = Plugin.Instance?.StartOptions;
             if (!IsOpen || saved == null) return;
+            if (virtualCrewUi != null && virtualCrewUi.IsOpen) virtualCrewUi.Close();
             draft = saved.Copy();
             for (var i = 0; i < amounts.Length; i++)
                 amounts[i] = AmountText(draft.CurrencyOverrides[i]);

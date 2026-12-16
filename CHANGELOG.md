@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.10.4
+
+### New
+
+- `Virtual Crew` roster creator in the `Mods` tab when [Virtual Crew](https://github.com/JohnGilb/SailwindVirtualCrew) is installed
+- Gave [San Juan](https://github.com/FluffyJesus/San_Juan) and Cagafuego from [Age of Exploration](https://github.com/winterspices/AgeOfExploration) names until mod authors add their own
+
+### Fixed
+
+- Offshore-held starting boats no longer drift away after exiting the free starting shipyard
+- Starter supply tweaks to fix on boat supplies sometimes not spawning below decks when ample room is available
+
 ## 1.10.0
 
 ### New
