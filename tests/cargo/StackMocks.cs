@@ -50,15 +50,33 @@ namespace NewBeginnings
         internal bool ItemsOnBoat;
     }
 
-    internal static class BoatCargoPlacement
+    internal static partial class BoatCargoPlacement
     {
         internal sealed class BoatSpace
         {
             internal List<BoatDeckCell> Cells = new();
+            internal Transform BoatRoot = new GameObject().transform, WorldBoat = new GameObject().transform,
+                WalkCollider = new GameObject().transform;
+            internal int? SaveParentIndex = 7;
+            internal Collider EmbarkCollider = new GameObject().Add<Collider>();
         }
-        internal static bool TryScan(ResolvedStart selected, out BoatSpace space) { space = null; return false; }
+        internal static bool TryScan(ResolvedStart selected, out BoatSpace space) { space = Deck; return space != null; }
         internal static bool IsStructureClear(BoatSpace space, Bounds bounds) => true;
-        internal static bool TryEmbarkAndPosition(BoatSpace space, ShipItem item, ItemRigidbody body, Vector3 pos, Quaternion rot) => true;
+        internal static BoatSpace Deck;
+        static readonly System.Reflection.MethodInfo EnterBoatMethod = typeof(ShipItem).GetMethod(nameof(Enter));
+        static readonly System.Reflection.MethodInfo ExitBoatMethod = typeof(ShipItem).GetMethod(nameof(Exit));
+        static readonly System.Reflection.FieldInfo StayedEmbarkField = typeof(ShipItem).GetField(nameof(ShipItem.Stayed));
+        public static void Enter(ShipItem item, Collider collider)
+        {
+            if (item.Fault == "refused") return;
+            item.currentActualBoat = Deck.WorldBoat;
+            item.currentWalkCol = Deck.WalkCollider;
+            item.Body.transform.SetParent(Deck.WalkCollider, true);
+            item.GetComponent<SaveablePrefab>().SetParentObject(item.Fault == "parent" ? 12 : 7);
+            if (item.Fault == "throw") throw new Exception("partial embark");
+            item.transform.SetParent(Deck.WorldBoat, true);
+        }
+        public static void Exit(ShipItem item) => item.currentActualBoat = item.currentWalkCol = null;
     }
 
     // The free starting shipyard's hold on supply placement.
@@ -191,7 +209,7 @@ namespace NewBeginnings
         {
             public void Invoke(ShipItem i, object args)
             {
-                i.currentActualBoat = null;
+                i.currentActualBoat = i.currentWalkCol = null;
                 i.transform.SetParent(FloatingOriginManager.instance.transform, true);
                 i.GetItemRigidbody().transform.SetParent(FloatingOriginManager.instance.transform, true);
                 i.GetComponent<SaveablePrefab>().SetParentObject(-1);

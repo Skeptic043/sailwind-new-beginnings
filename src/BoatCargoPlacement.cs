@@ -48,6 +48,7 @@ namespace NewBeginnings
         internal float YawDegrees;
         internal int Level;
         internal bool Stacked;
+        internal int SupportIndex = -1;
     }
 
     internal sealed class BoatCargoPlanner
@@ -71,6 +72,7 @@ namespace NewBeginnings
 
         private sealed class StackColumn
         {
+            internal int TopItemIndex;
             internal float CenterX;
             internal float CenterZ;
             internal float Width;
@@ -356,8 +358,10 @@ namespace NewBeginnings
                         LocalBottomCenter = new Vector3(column.CenterX, bottomY, column.CenterZ),
                         YawDegrees = yaw,
                         Level = level,
-                        Stacked = true
+                        Stacked = true,
+                        SupportIndex = column.TopItemIndex
                     };
+                    column.TopItemIndex = item.Index;
                     return true;
                 }
             }
@@ -414,6 +418,7 @@ namespace NewBeginnings
                     {
                         stacks.Add(new StackColumn
                         {
+                            TopItemIndex = item.Index,
                             CenterX = cell.X,
                             CenterZ = cell.Z,
                             Width = w,
@@ -529,6 +534,7 @@ namespace NewBeginnings
             internal Transform WorldBoat;
             internal Transform WalkCollider;
             internal Collider EmbarkCollider;
+            internal int? SaveParentIndex;
             internal HashSet<Collider> StructureColliders;
             internal List<BoatDeckCell> Cells;
             internal Vector3 PlayerSpot;
@@ -730,12 +736,17 @@ namespace NewBeginnings
                 $"Boat cargo scan on {boatRoot.name}: {cells.Count} cells ({holdCount} hold, {deckCount} deck, {filteredOut} unreachable filtered), " +
                 $"playerSpot={playerSpot}, embark={(embarkCol != null ? embarkCol.name + " [" + embarkCol.tag + "]" : "<none>")}, structure={structure.Count}.");
 
+            // A deck can be surveyed without the owners required by native
+            // EnterBoat and ExitBoat. Only use such a survey for non-cargo work.
+            var saveParent = HasEnterBoatMass(itemEmbark)
+                ? worldBoat.parent.GetComponent<SaveableObject>() : null;
             space = new BoatSpace
             {
                 BoatRoot = boatRoot,
                 WorldBoat = worldBoat,
                 WalkCollider = walk,
                 EmbarkCollider = embarkCol,
+                SaveParentIndex = saveParent != null ? (int?)saveParent.sceneIndex : null,
                 StructureColliders = structure,
                 Cells = cells,
                 PlayerSpot = playerSpot
@@ -772,18 +783,16 @@ namespace NewBeginnings
             Vector3 boatLocalPosition,
             Quaternion boatLocalRotation)
         {
-            if (space == null || space.EmbarkCollider == null || EnterBoatMethod == null ||
+            if (space == null || !space.SaveParentIndex.HasValue || space.EmbarkCollider == null || EnterBoatMethod == null ||
+                ExitBoatMethod == null || StayedEmbarkField == null ||
                 item == null || body == null)
                 return false;
 
             var worldPos = space.BoatRoot.TransformPoint(boatLocalPosition);
             var worldRot = space.BoatRoot.rotation * boatLocalRotation;
 
-            if (item.currentActualBoat != null && ExitBoatMethod != null)
-            {
-                try { ExitBoatMethod.Invoke(item, null); }
-                catch (Exception) { }
-            }
+            if (item.currentActualBoat != null)
+                ExitBoatMethod.Invoke(item, null);
 
             // Place the item at its world-boat pose before invoking EnterBoat
             // so native embark computes the matching boat-local offset.
@@ -798,26 +807,25 @@ namespace NewBeginnings
             item.transform.SetPositionAndRotation(worldPos, worldRot);
 
             EnterBoatMethod.Invoke(item, new object[] { space.EmbarkCollider });
-            if (item.currentActualBoat == null || item.currentWalkCol == null)
-            {
-                Plugin.Instance?.Warn($"Item {item.gameObject.name} did not embark on {space.BoatRoot.name} via {space.EmbarkCollider.name} ({space.EmbarkCollider.tag}).");
+            if (item.currentActualBoat != space.WorldBoat || item.currentWalkCol != space.WalkCollider ||
+                item.transform.parent != space.WorldBoat || body.transform.parent != space.WalkCollider ||
+                item.GetComponent<SaveablePrefab>().GetParentObject() != space.SaveParentIndex.Value)
                 return false;
-            }
-            // Prevent native FixedUpdate from exiting the boat before OnTriggerStay runs.
-            StayedEmbarkField?.SetValue(item, space.EmbarkCollider);
-            item.frameCounter = 0;
 
+            // The model and body live in different world spaces. Match their
+            // local poses before releasing the item to native physics.
             item.transform.SetPositionAndRotation(worldPos, worldRot);
-            var localPos = item.currentActualBoat.InverseTransformPoint(worldPos);
-            var localRot = Quaternion.Inverse(item.currentActualBoat.rotation) * worldRot;
-            body.transform.SetPositionAndRotation(
-                item.currentWalkCol.TransformPoint(localPos),
-                item.currentWalkCol.rotation * localRot);
-            if (rb != null)
-            {
-                rb.velocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
-            }
+            body.ForceRigidbodyToWalkCol();
+            const float positionTolerance = 0.01f;
+            var offset = item.transform.localPosition - body.transform.localPosition;
+            var aligned = offset.sqrMagnitude <= positionTolerance * positionTolerance &&
+                item.transform.localRotation == body.transform.localRotation;
+            if (!aligned)
+                return false;
+
+            // Prevent native FixedUpdate from exiting before OnTriggerStay runs.
+            StayedEmbarkField.SetValue(item, space.EmbarkCollider);
+            item.frameCounter = 0;
             return true;
         }
 

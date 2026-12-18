@@ -57,6 +57,8 @@ namespace HarmonyLib
 
     public static class AccessTools
     {
+        public static PropertyInfo Property(Type t, string n) => t.GetProperty(n, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance);
+        public static MethodInfo Method(Type t, string n, Type[] args) => t.GetMethod(n, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance, null, args, null);
         public static FieldInfo Field(Type t, string n) => t.GetField(n, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance);
         public static MethodInfo Method(Type t, string n) => t.GetMethod(n, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance);
     }
@@ -174,6 +176,7 @@ namespace UnityEngine
         public Scene scene = new() { isLoaded = true };
         public readonly Transform transform;
         public bool activeSelf = true;
+        public bool activeInHierarchy => activeSelf;
         public readonly Dictionary<Type, Component> components = new();
         public GameObject()
         {
@@ -323,7 +326,7 @@ public static class Recovery
 
 public static class GameState
 {
-    public static bool currentlyLoading, inCursorMenu;
+    public static bool currentlyLoading, inCursorMenu, playing;
     public static PortRegion newGameRegion;
     public static UnityEngine.Transform lastBoat, lastOwnedBoat;
     public static Port lastVisitedPort;
@@ -682,6 +685,7 @@ namespace NewBeginnings
 
     internal class StartingOptionsSettings
     {
+        internal List<StartingCrewMember> VirtualCrew = new();
         internal bool StandardSupplies { get; set; } = true;
         internal Dictionary<string, int> EquipmentQuantities { get; } = new(StringComparer.Ordinal);
     }
@@ -726,14 +730,13 @@ namespace NewBeginnings
         internal bool AtSea => Place != ScenarioPlace.Port;
     }
 
-    // The at-sea path is outside these lifecycle scenarios.
     internal static class AtSeaStart
     {
         internal static bool TryPlan(ResolvedStart s, ScenarioPlace place, out StartBerthPlan plan, out string reason)
-        { plan = null; reason = "not modelled"; return false; }
+        { plan = s.Berth; plan.Mode = StartBerthMode.AtSea; reason = null; return true; }
         internal sealed class DeckSurvey { internal UnityEngine.Vector3 Player; }
-        internal static DeckSurvey SurveyDeck(ResolvedStart s) => null;
-        internal static UnityEngine.Transform MakePlayerTarget(ResolvedStart s, UnityEngine.Vector3 player) => null;
+        internal static DeckSurvey SurveyDeck(ResolvedStart s) => new();
+        internal static UnityEngine.Transform MakePlayerTarget(ResolvedStart s, UnityEngine.Vector3 player) => s.Saveable.transform;
         internal static void Stow(ResolvedStart s, Dictionary<string, int> cargo, DeckSurvey deck, bool rum, bool dropOverflowInWater = false) { }
         internal static System.Collections.IEnumerator EnsurePlayerAboard(ResolvedStart s, DeckSurvey deck) { yield break; }
         internal static Port NearestRecoveryPort(UnityEngine.Vector3 position, IEnumerable<RecoveryPort> ports) => null;
@@ -913,6 +916,7 @@ namespace NewBeginnings
 
     internal static class StartArrival
     {
+        internal static bool WaitingForPlayerInput() => false;
         internal static void CancelTracking()
         {
             var fixture = Plugin.Instance;
@@ -948,7 +952,8 @@ namespace NewBeginnings
         internal UnityEngine.Vector3 LastShoreSeed;
 
         internal const string Id = "fixture";
-        internal object StartCoroutine(System.Collections.IEnumerator routine) => null;
+        internal List<IEnumerator> Routines = new();
+        internal object StartCoroutine(IEnumerator routine) { Routines.Add(routine); return null; }
         internal void Report(string text)
         {
         }
@@ -1031,6 +1036,7 @@ namespace NewBeginnings
 
     internal static class StartupShipyard
     {
+        internal static bool IsPendingOrOpen => Armed;
         internal static bool Armed;
         internal static void Arm(StartMenu m, ResolvedStart x) => Armed = true;
         internal static void Cancel()
@@ -1138,7 +1144,8 @@ namespace NewBeginnings
                 }
             };
             pendingMenu = menu;
-            pendingOptions = new();
+            pendingOptions = s.Options ?? new();
+            pendingScenario = s.Scenario;
             if (scrambled)
                 return ScrambledBoundary.Invoke(menu, NativeStart, menu.Observer, menu.Controller);
             TryPreparePendingStart(menu, out var sequence);

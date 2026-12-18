@@ -148,6 +148,7 @@ namespace NewBeginnings
             Check(!StarterCargoGeometry.TryBounds(Item(true), Quaternion.identity, out _), "missing shape fabricated bounds");
             RunStackChecks();
             RunBoatCargoReachabilityChecks();
+            CheckBoatRecovery();
             RunRangeParkingChecks();
             Console.WriteLine($"PASS {checks} actual cargo geometry/placement checks: inactive/active, stale body, planned yaw, child offsets and scales, native shapes, floor, solid and embark volume, neighbor separation, boat cargo reachability. Managed scene doubles; no live PhysX acceptance.");
         }
@@ -328,7 +329,7 @@ namespace NewBeginnings
 
                 var onBoat = Item();
                 onBoat.sold = true;
-                onBoat.currentWalkCol = new object();
+                onBoat.currentWalkCol = new GameObject().transform;
                 var onBoatBody = Body(onBoat);
                 onBoatBody.OutOfRange = true;
                 onBoatBody.DestroyFrames = 5;

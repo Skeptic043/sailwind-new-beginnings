@@ -53,6 +53,7 @@ class TextMesh
 class MenuUiButton
 {
     internal Transform transform = new();
+    internal Action Click;
     internal bool unclickable;
     internal TextMesh text = new();
     internal string lookText, description;
@@ -61,6 +62,53 @@ class MenuUiButton
 // PRODUCTION_REPEAT
 class UiHarness
 {
+    sealed class CrewEditor
+    {
+        enum KeyCode { Escape, LeftControl, RightControl, A, Delete }
+        static class Input
+        {
+            internal static bool clicked;
+            internal static string inputString;
+            internal static bool GetMouseButtonDown(int button) => clicked && button == 0;
+            internal static bool GetKeyDown(KeyCode key) => false;
+            internal static bool GetKey(KeyCode key) => false;
+            internal static (float x, float y) mouseScrollDelta => (0, 0);
+        }
+        static class Application { internal static bool isFocused => true; }
+        class StartingCrewMember { internal const int MaximumNameLength = 24; internal string Name = "Geo"; }
+        StartingCrewMember editingMember = new();
+        bool typingName = true, selectAll, editing = true, IsOpen = true;
+        int page, PageCount = 1;
+        CrewEditor owner => this;
+        MenuUiButton MakeButton(Transform root, string name, float x, float y, float w, float h, Action click)
+            => new MenuUiButton { Click = click };
+        void Refresh() { }
+        void RefreshEditor() { }
+        void HandleEditorPointerInput() { }
+        // CREW_CALLBACKS
+        internal void Test(Action<bool, string> check)
+        {
+            var field = Button(null, "name", "", 0, 0, 1, 1, () => { typingName = true; selectAll = true; });
+            int saves = 0;
+            var save = Button(null, "save", "", 0, 0, 1, 1, () => saves++);
+            Input.clicked = false;
+            Input.inputString = "f";
+            Update();
+            field.Click();
+            Update();
+            save.Click();
+            Input.inputString = "rey";
+            Update();
+            check(editingMember.Name == "Geoffrey" && saves == 0, "pickup while typing reactivated crew controls");
+            Input.clicked = true;
+            save.Click();
+            check(saves == 1 && !typingName, "mouse click lost while typing");
+            Input.clicked = false;
+            field.Click();
+            check(typingName && selectAll, "pickup disabled outside text entry");
+        }
+    }
+
     // Real panel navigation/draft lifetime; only visual refresh, scene objects and equipment discovery are doubled.
     class PanelHarness
     {
@@ -264,6 +312,7 @@ class UiHarness
 
     internal static void Run(Action<bool, string> check)
     {
+        new CrewEditor().Test(check);
         ReplacementToggle(check);
         SubmenuNavigation(check);
         ConfigureBeforeRandom(check);

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.6
+
+### Changed
+
+- Crew you add to the [Virtual Crew](https://github.com/JohnGilb/SailwindVirtualCrew) roster now appear aboard your starting boat without waiting for their first job
+
+### Fixed
+
+- Pressing the pickup key (`F` by default) while typing a crew name no longer selects the whole name or activates the button under your cursor
+- If an item can't be placed aboard your starting boat, it now spawns ashore along with anything stacked on top of it
+
 ## 1.10.4
 
 ### New

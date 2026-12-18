@@ -69,6 +69,9 @@ namespace NewBeginnings
         {
             var button = owner.MakeButton(parent, name, x, y, width, height, () =>
             {
+                // MouseButtonPointer also activates the hovered button on PickUp
+                // after Update has already consumed that key as text.
+                if (typingName && !Input.GetMouseButtonDown(0)) return;
                 typingName = false;
                 action();
                 Refresh();

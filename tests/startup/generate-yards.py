@@ -72,3 +72,10 @@ d += statement(yard, 'internal static bool HoldsSupplies =>') + '\n'
 d += block(yard, 'private static IEnumerator DestroyAfterDischarge(') + '\n'
 d += block(yard, 'private static void Postfix(Shipyard __instance)\n') + '\n}\n}\n'
 (here / 'Discharge.generated.cs').write_text(d)
+
+with (here / 'NativeYards.generated.cs').open('a') as output:
+    output.write('\nnamespace NewBeginnings { using System.Text; using System.Reflection; using HarmonyLib; using System.Collections;\n')
+    output.write(block('src/StartingOptions.cs', 'internal sealed class StartingCrewMember'))
+    output.write('\ninternal static partial class ModIntegrations {\n')
+    source = (root / 'src/ModIntegrations.cs').read_text()
+    output.write(source[source.index('        internal static IEnumerator ApplyVirtualCrew('):])

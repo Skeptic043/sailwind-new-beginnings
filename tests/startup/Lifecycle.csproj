@@ -11,6 +11,7 @@
     <Compile Include="Doubles.cs" />
     <Compile Include="NativeYards.generated.cs" />
     <Compile Include="Checks.cs" />
+    <Compile Include="CrewChecks.cs" />
     <Compile Include="Discharge.generated.cs" />
     <Compile Include="DischargeChecks.cs" />
     <Compile Include="$(ProductionPlacementPath)" />

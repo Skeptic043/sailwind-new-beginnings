@@ -3,7 +3,7 @@ using System.Reflection;
 using NewBeginnings;
 using UnityEngine;
 
-static class Checks
+static partial class Checks
 {
     static int assertions;
     static void Check(bool value, string label)
@@ -291,7 +291,11 @@ static class Checks
             SuccessfulNativeGrantOwnsBoat,
             RollbackErrorStillRestoresPlayer,
             SceneryWaitGrantsNothing,
-            SceneryDeadlineStillPrepares
+            SceneryDeadlineStillPrepares,
+            StartingCrewAtDock,
+            StartingCrewAtSea,
+            StartingCrewCancelled,
+            StartingCrewTimeout
         };
         foreach (var test in cases)
         {
@@ -941,7 +945,11 @@ static class Checks
 
     static void PreGrantNativeExceptionKeepsStart()
     {
-        var f = new Fixture();
+        var f = new Fixture(beforeBegin: x =>
+        {
+            x.Selected.Options = new();
+            x.Selected.Options.VirtualCrew.Add(new() { Name = "Faye" });
+        });
         f.Until(() => f.Menu.Native != null);
         Check(!f.Menu.logo.activeSelf, "native boundary did not hide logo before grant");
         f.Menu.ThrowBeforeGrant = true;
@@ -955,6 +963,7 @@ static class Checks
             threw = ex.Message == "Injected pre-purchase exception";
         }
 
+        Check(Plugin.Instance.Routines.Count == 0, "crew scheduled before the boat was granted");
         Check(threw && f.Menu.Native.Moves == 2 && f.Menu.Native.Disposed, "pre-purchase exception did not execute/dispose native boundary");
         f.StayedOutOfMenu();
         Check(f.Menu.Controller.GetComponent<CharacterController>().enabled && !f.Menu.logo.activeSelf, "native exception restored menu controls");

@@ -27,6 +27,49 @@ namespace NewBeginnings
             return i;
         }
 
+        static void CheckBoatRecovery()
+        {
+            foreach (var fault in new[] { "refused", "throw", "offset", "rotation", "parent", "no owner", null })
+            {
+                Reset();
+                armed.ItemsOnBoat = true;
+                var deck = BoatCargoPlacement.Deck = new();
+                deck.WorldBoat.SetPositionAndRotation(new(80, 4, 50), Quaternion.Euler(0, 65, 0));
+                deck.BoatRoot = deck.WorldBoat;
+                deck.WalkCollider.position = new(-20, 3, 90);
+                for (int x = 0; x < 12; x++)
+                for (int z = 0; z < 12; z++)
+                    deck.Cells.Add(new BoatDeckCell { Ix = x, Iz = z, X = x * .25f, Z = z * .25f,
+                        StrictInterior = true, OpenDeck = true, CeilingY = 5 });
+                var bottom = Crate();
+                if (fault == "no owner") deck.SaveParentIndex = null;
+                bottom.Fault = fault;
+                var top = Crate(.35f, .8f, .5f);
+                AddItem(bottom);
+                AddItem(top);
+                var separate = GroundItem("large loose item", new(.4f, .4f, .4f));
+                separate.big = true;
+                AddItem(separate);
+                Check(TryPlaceAll(armed, Vector3.zero, Plugin.Instance.Ground, out var reason), "boat recovery failed " + reason);
+                Check(fault == "no owner" ? separate.Body.ResetCalls == 1 :
+                    separate.currentActualBoat == deck.WorldBoat && separate.Body.ResetCalls == 0,
+                    "independent cargo incorrectly routed " + fault);
+                foreach (var item in new[] { bottom, top })
+                {
+                    if (fault == null)
+                        Check(item.currentActualBoat == deck.WorldBoat && item.Body.transform.parent == deck.WalkCollider &&
+                            Near(item.transform.localPosition, item.Body.transform.localPosition) &&
+                            item.transform.localRotation == item.Body.transform.localRotation, "unaligned aboard");
+                    else
+                        Check(item.currentActualBoat == null && item.Body.ResetCalls == 1 &&
+                            item.GetComponent<SaveablePrefab>().GetParentObject() == -1 &&
+                            Near(item.transform.position, item.Body.transform.position), fault + " stack not recovered ashore");
+                }
+            }
+            BoatCargoPlacement.Deck = null;
+            Reset();
+        }
+
         static void Reset()
         {
             Captured.Clear();

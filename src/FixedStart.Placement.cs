@@ -370,12 +370,18 @@ namespace NewBeginnings
                         warnedBoat = true;
                         Plugin.Instance?.Warn("The selected boat became unavailable before the native grant. The start continues.");
                     }
-                    if (!native.MoveNext()) { finished = true; break; }
+                    finished = !native.MoveNext();
                     if (!committed && Granted(placement))
                     {
                         committed = true; startCleanup = null;
                         Plugin.Instance?.DebugLog("Starting boat granted" + SinceSelection() + ".");
+                        var selected = placement.Selected;
+                        if (selected.Options?.VirtualCrew.Count > 0 && ModIntegrations.HasVirtualCrew)
+                            TryStartupSetup("schedule starting crew", () => Plugin.Instance.StartCoroutine(
+                                ModIntegrations.ApplyVirtualCrew(selected, () => generation == startGeneration &&
+                                    !GameState.currentlyLoading && IsSelectionStillActive(menu, selected))));
                     }
+                    if (finished) break;
                     yield return native.Current;
                 }
                 if (Granted(placement)) { committed = true; startCleanup = null; }

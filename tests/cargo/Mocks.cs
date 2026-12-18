@@ -314,8 +314,12 @@ namespace UnityEngine
 
 internal class ShipItem : UnityEngine.Component
 {
-    public object currentActualBoat;
-    public object currentWalkCol;
+    public UnityEngine.Transform currentActualBoat, currentWalkCol;
+    public int frameCounter;
+    public string Fault;
+    public UnityEngine.Collider Stayed;
+    public void Enter(UnityEngine.Collider col) => NewBeginnings.BoatCargoPlacement.Enter(this, col);
+    public void Exit() => NewBeginnings.BoatCargoPlacement.Exit(this);
     public bool sold;
     public bool big;
     public bool IsOar;
@@ -336,6 +340,14 @@ internal class ItemRigidbody : UnityEngine.Component
     public bool ThrowOnReset;
     public readonly UnityEngine.Rigidbody rigidbody = new();
     public UnityEngine.Rigidbody GetBody() => rigidbody;
+    public void ForceRigidbodyToWalkCol()
+    {
+        transform.localPosition = Item.transform.localPosition;
+        transform.localRotation = Item.transform.localRotation;
+        if (Item.Fault == "rotation") transform.localRotation *= UnityEngine.Quaternion.Euler(0, 45, 0);
+        if (Item.Fault == "offset") transform.localPosition += UnityEngine.Vector3.one;
+    }
+
     public void ResetPos()
     {
         ResetCalls++;
