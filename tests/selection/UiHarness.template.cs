@@ -149,6 +149,10 @@ class UiHarness
         void RefreshMods()
         {
         }
+
+        void SlideTabPage(int previousTab, bool previousRandom)
+        {
+        }
     // PRODUCTION_PANEL_MEMBERS
     }
 
@@ -156,6 +160,15 @@ class UiHarness
     SelectionCatalog catalog = new();
     IndividualExclusions individualExclusions = IndividualExclusions.Load("", "");
     bool continueAvailable, editing, editingBoats, confirmWasActive, backWasActive, titleWasActive;
+    void SlideMainControls()
+    {
+    }
+    void StopMenuModeSlides()
+    {
+    }
+    void ApplyLogoSize(bool compact)
+    {
+    }
     const int Ink = 1, MutedInk = 2, EditorRowsPerPage = 4;
     int editorPage, saves;
     IndividualExclusions editorDraft;

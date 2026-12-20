@@ -292,6 +292,25 @@ namespace NewBeginnings
             }
         }
 
+        // Sailwind's region switch fades the screen to black while moving the
+        // menu camera to the chosen region's preview island. New Beginnings
+        // hides those regional props, so skip the blackout flash.
+        [HarmonyPatch(typeof(StartMenu), "FadeToCurrentRegion")]
+        private static class SkipRegionBlackoutPatch
+        {
+            private static bool Prefix(ref IEnumerator __result)
+            {
+                if (!Active) return true;
+                __result = EmptySequence();
+                return false;
+            }
+
+            private static IEnumerator EmptySequence()
+            {
+                yield break;
+            }
+        }
+
         internal static bool TryGetNativeStartActors(StartMenu menu, out Transform observer,
             out GameObject controller)
         {

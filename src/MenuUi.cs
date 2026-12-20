@@ -40,6 +40,9 @@ namespace NewBeginnings
     internal sealed class MenuUi : MonoBehaviour
     {
         private static readonly FieldInfo ChoiceUiField = AccessTools.Field(typeof(StartMenu), "chooseIslandUI");
+        private static readonly FieldInfo LogoField = AccessTools.Field(typeof(StartMenu), "logo");
+        private static readonly FieldInfo LogoSmallScaleField = AccessTools.Field(typeof(StartMenu), "logoSmallScale");
+        private static readonly FieldInfo LogoSmallPosField = AccessTools.Field(typeof(StartMenu), "logoSmallPos");
         private StartMenu menu;
         private SelectionSettings settings;
         private Func<SelectionOverrides> overrides;
@@ -106,7 +109,15 @@ namespace NewBeginnings
         private bool? lastReplaceSetting;
         // Toward the camera from Sailwind's parchment, in this panel's local Z.
         private float frontSign = -1f;
+        internal float FrontSign => frontSign;
+        private float textDepth;
         private float parchmentDepth;
+        private bool logoSaved;
+        private bool logoCompactApplied;
+        private Vector3 origLogoSmallScale;
+        private Vector3 origLogoSmallPos;
+        private const float CompactLogoScale = 0.65f;
+        private const float CompactLogoRaiseY = 0.17f;
         private static int pickerIndex;
         private bool EditingAny => editing || picking || startingOptions != null && startingOptions.IsOpen ||
             profiles != null && profiles.IsOpen;
@@ -194,8 +205,12 @@ namespace NewBeginnings
                 if (panel != null)
                 {
                     parchmentDepth = panel.localPosition.z;
-                    var textDepth = titleTemplate.transform.localPosition.z;
+                    textDepth = titleTemplate.transform.localPosition.z;
                     if (Math.Abs(textDepth - parchmentDepth) > .0001f) frontSign = Math.Sign(textDepth - parchmentDepth);
+                }
+                else
+                {
+                    textDepth = titleTemplate.transform.localPosition.z;
                 }
                 Build(choiceRoot);
                 foreach (Transform child in choiceRoot)
@@ -221,14 +236,20 @@ namespace NewBeginnings
             var replace = FixedStart.Active;
             if (replacing == replace) return replace;
             replacing = replace;
+            StopMenuModeSlides();
             if (replace)
+            {
                 nativeMenu = NativeMenuState.Capture(transform, confirm, back, nativeConfirm, titleTemplate);
+                ApplyLogoSize(true);
+            }
             else
             {
                 if (editing) CloseEditor();
                 if (picking) ClosePicker();
                 startingOptions?.Close(false);
                 profiles?.Close();
+                StopMenuModeSlides();
+                ApplyLogoSize(false);
             }
             foreach (var control in mainControls) control.SetActive(replace);
             if (!replace)
@@ -244,9 +265,92 @@ namespace NewBeginnings
         private void ApplyMenuMode()
         {
             if (!built || settings == null) return;
-            if (!UpdateReplacement()) return;
-            HideNativeRegionChoice();
-            RefreshCatalog();
+            var previous = replacing;
+            var replace = UpdateReplacement();
+            if (replace)
+            {
+                HideNativeRegionChoice();
+                RefreshCatalog();
+            }
+            if (previous.HasValue && previous.Value != replace)
+                SlideMenuMode(replace);
+        }
+
+        private void ApplyLogoSize(bool compact)
+        {
+            if (menu == null || LogoSmallScaleField == null || LogoSmallPosField == null) return;
+            if (!logoSaved)
+            {
+                var scale = (Vector3)LogoSmallScaleField.GetValue(menu);
+                if (scale.sqrMagnitude < 0.0001f) return;
+                origLogoSmallScale = scale;
+                origLogoSmallPos = (Vector3)LogoSmallPosField.GetValue(menu);
+                logoSaved = true;
+            }
+            if (logoSaved && logoCompactApplied == compact) return;
+            var targetScale = compact ? origLogoSmallScale * CompactLogoScale : origLogoSmallScale;
+            var targetPos = compact ? origLogoSmallPos + new Vector3(0f, CompactLogoRaiseY, 0f) : origLogoSmallPos;
+            LogoSmallScaleField.SetValue(menu, targetScale);
+            LogoSmallPosField.SetValue(menu, targetPos);
+            logoCompactApplied = compact;
+            var logo = LogoField?.GetValue(menu) as GameObject;
+            var choice = ChoiceUiField?.GetValue(menu) as GameObject;
+            if (logo != null && logo.activeSelf && choice != null && choice.activeInHierarchy)
+            {
+                logo.transform.localScale = targetScale;
+                logo.transform.localPosition = targetPos;
+            }
+        }
+
+        private void StopMenuModeSlides()
+        {
+            foreach (var control in mainControls) MenuSlide.StopAndSnap(control);
+            if (panel != null) MenuSlide.StopAndSnap(panel.gameObject);
+            foreach (var target in NativePanelObjects()) MenuSlide.StopAndSnap(target);
+        }
+
+        private void SlideMenuMode(bool toNewBeginnings)
+        {
+            var offset = new Vector3(toNewBeginnings ? MenuSlide.HorizontalDistance : -MenuSlide.HorizontalDistance, 0f, 0f);
+            if (toNewBeginnings)
+            {
+                foreach (var control in mainControls)
+                    if (control != null && control.activeInHierarchy)
+                        MenuSlide.PlayHorizontal(control, offset.x, MenuSlide.HorizontalDuration);
+                if (panel != null && panel.gameObject.activeInHierarchy)
+                    MenuSlide.PlayTo(panel.gameObject, panel.localPosition, offset,
+                        MenuSlide.HorizontalDuration, MenuSlide.Ease.ExponentialInOut);
+                var saveName = (ChoiceUiField?.GetValue(menu) as GameObject)?.transform.Find("bg (1)")?.gameObject;
+                foreach (var shared in new[] { confirm?.gameObject, back?.gameObject, titleTemplate?.gameObject, saveName })
+                    if (shared != null && shared.activeInHierarchy)
+                        MenuSlide.PlayTo(shared, shared.transform.localPosition, offset,
+                            MenuSlide.HorizontalDuration, MenuSlide.Ease.ExponentialInOut);
+                return;
+            }
+            foreach (var target in NativePanelObjects())
+                if (target != null && target.activeInHierarchy)
+                    MenuSlide.PlayTo(target, target.transform.localPosition, offset,
+                        MenuSlide.HorizontalDuration, MenuSlide.Ease.ExponentialInOut);
+        }
+
+        private IEnumerable<GameObject> NativePanelObjects()
+        {
+            var choice = menu != null ? ChoiceUiField?.GetValue(menu) as GameObject : null;
+            if (choice != null)
+            {
+                var root = choice.transform;
+                foreach (var name in new[] { "button left", "button right", "start deco Al'Ankh",
+                    "start deco Emerald", "start deco Medi", "bg (1)", "bg" })
+                {
+                    var found = root.Find(name);
+                    if (found != null) yield return found.gameObject;
+                }
+            }
+            if (confirm != null) yield return confirm.gameObject;
+            if (back != null) yield return back.gameObject;
+            if (titleTemplate != null) yield return titleTemplate.gameObject;
+            if (nativeScenarios != null) yield return nativeScenarios.transform.parent.gameObject;
+            if (nativeSwitch != null) yield return nativeSwitch.transform.parent.gameObject;
         }
 
         private void OnProfileChanged()
@@ -298,6 +402,8 @@ namespace NewBeginnings
             if (picking) ClosePicker();
             startingOptions?.Close(false);
             profiles?.Close();
+            StopMenuModeSlides();
+            ApplyLogoSize(false);
         }
 
         // Settings changed outside the menu: an open panel reloads from the saved values and discards its pending edits.
@@ -489,23 +595,31 @@ namespace NewBeginnings
             // shorter sheet backs the selectors, leaving native actions below.
             if (panel != null)
             {
-                var optionsOpen = startingOptions != null && startingOptions.IsOpen ||
-                    profiles != null && profiles.IsOpen;
-                // Reassert the backing on every refresh, including first open
-                // after other menu initialization has changed its transform.
-                panel.localPosition = new Vector3(MenuX(0f),
-                    (optionsOpen ? StartingOptionsOffsetY : .30f) + VerticalOffset, panel.localPosition.z);
-                panel.localScale = seasLayout
-                    ? new Vector3(1.32f, 2.50f, optionsOpen ? 3.4f : 2.75f)
-                    : new Vector3(1.32f, 3.45f, optionsOpen ? 3.4f : 2.75f);
+                var showMainPanel = !EditingAny;
+                if (panel.gameObject.activeSelf != showMainPanel)
+                    panel.gameObject.SetActive(showMainPanel);
+                if (showMainPanel && !MenuSlide.IsAnimating(panel.gameObject))
+                {
+                    // Bigger sheet with room for Difficulty and Scrambled Seas;
+                    // Sailwind's top logo shrinks while New Beginnings is shown.
+                    // Push slightly behind parchmentDepth so Save Slots Plus's
+                    // save-name scroll stays cleanly in front.
+                    panel.localPosition = new Vector3(MenuX(0f),
+                        .16f + VerticalOffset, parchmentDepth - frontSign * 0.16f);
+                    panel.localScale = seasLayout
+                        ? new Vector3(1.32f, 2.85f, 3.55f)
+                        : new Vector3(1.32f, 3.65f, 3.55f);
+                }
             }
+            ApplyLogoSize(true);
             // Keep the native button and StartMenuButton intact: it still calls
             // StartNewGame, whose prefix chooses the selected/random port pair.
             if (confirm != null)
             {
-                confirm.localPosition = new Vector3(0f,
-                    .10f - actionOffset,
-                    confirm.localPosition.z);
+                if (!MenuSlide.IsAnimating(confirm.gameObject))
+                    confirm.localPosition = new Vector3(0f,
+                        .10f - actionOffset,
+                        confirm.localPosition.z);
                 var text = confirm.Find("text")?.GetComponent<TextMesh>();
                 if (text != null)
                 {
@@ -515,9 +629,10 @@ namespace NewBeginnings
             }
             if (back != null)
             {
-                back.localPosition = new Vector3(0f,
-                    -.23f - actionOffset,
-                    back.localPosition.z);
+                if (!MenuSlide.IsAnimating(back.gameObject))
+                    back.localPosition = new Vector3(0f,
+                        -.23f - actionOffset,
+                        back.localPosition.z);
                 foreach (var text in back.GetComponentsInChildren<TextMesh>(true))
                     text.color = Ink;
             }
@@ -525,10 +640,13 @@ namespace NewBeginnings
             {
                 UseNativeButtonFont(titleTemplate, buttonFont);
                 titleTemplate.text = Plugin.Instance?.ActiveScenario?.Name ?? "New Beginnings";
-                var position = titleTemplate.transform.localPosition;
-                titleTemplate.transform.localPosition = new Vector3(
-                    MenuX(0f),
-                    .76f + VerticalOffset, position.z);
+                if (!MenuSlide.IsAnimating(titleTemplate.transform.gameObject))
+                {
+                    var position = titleTemplate.transform.localPosition;
+                    titleTemplate.transform.localPosition = new Vector3(
+                        MenuX(0f),
+                        .76f + VerticalOffset, position.z);
+                }
                 titleTemplate.transform.localScale = Vector3.one * .017f;
                 titleTemplate.color = Ink;
             }
@@ -652,12 +770,22 @@ namespace NewBeginnings
             secretIslands.description = "Include secret islands in manual and random starting locations.";
         }
 
+        internal GameObject AddScroll(Transform parent, string name, MenuScroll.Variant variant,
+            float centerY, float width, float height) =>
+            MenuScroll.Create(menu, parent, name, variant,
+                MenuX(0f), centerY + VerticalOffset,
+                width * (seasLayout ? SeasContentWidth : 1f), height,
+                textDepth, frontSign);
+
         private void BuildEditor(Transform root)
         {
             editorRoot = new GameObject("New Beginnings exclusion editor");
             editorRoot.transform.SetParent(root, false);
             editorRoot.transform.localPosition = Vector3.up * StartingOptionsOffsetY;
             editorRoot.SetActive(false);
+            AddScroll(editorRoot.transform, "Exclusion editor scroll", MenuScroll.Variant.MissionSheet,
+                .02f, 4.75f, 2.65f);
+            MenuSlide.AttachHorizontal(editorRoot);
             var page = editorRoot.transform;
             editorTitle = MakeLabel(page, "Exclusion editor title", "Random Start Exclusions",
                 0f, .78f, .016f);
@@ -750,6 +878,9 @@ namespace NewBeginnings
             pickerRoot.transform.SetParent(root, false);
             pickerRoot.transform.localPosition = Vector3.up * StartingOptionsOffsetY;
             pickerRoot.SetActive(false);
+            AddScroll(pickerRoot.transform, "Scenario picker scroll", MenuScroll.Variant.Parchment,
+                .08f, 5.25f, 2.45f);
+            MenuSlide.AttachVertical(pickerRoot);
             var page = pickerRoot.transform;
             MakeLabel(page, "Scenario picker title", "Scenarios", 0f, .78f, .016f);
             // Beside Continue and Back, so choosing and confirming stay together.
@@ -819,7 +950,7 @@ namespace NewBeginnings
             var scenario = Scenarios.All[pickerIndex];
             pickerName.text = scenario.Name;
             pickerDescription.text = Wrap(scenario.Description, 46);
-            chooseScenario.description = "Review this start. " + scenario.SetupNotice;
+            chooseScenario.description = "Review this start.";
         }
 
         // TextMesh has no word wrap.
@@ -844,12 +975,31 @@ namespace NewBeginnings
                 backWasActive = back != null && back.gameObject.activeSelf;
                 titleWasActive = titleTemplate != null && titleTemplate.gameObject.activeSelf;
             }
+            var returning = !visible && mainControls.Count > 0 && !mainControls[0].activeSelf;
             foreach (var control in mainControls) control.SetActive(!visible);
             if (confirm != null) confirm.gameObject.SetActive(!visible && confirmWasActive);
             if (back != null) back.gameObject.SetActive(!visible && backWasActive);
             if (titleTemplate != null) titleTemplate.gameObject.SetActive(!visible && titleWasActive);
             HideNativeRegionChoice();
             if (!visible) RefreshDisplay();
+            if (returning) SlideMainControls();
+        }
+
+        private void SlideMainControls()
+        {
+            foreach (var control in mainControls)
+                if (control != null && control.activeInHierarchy)
+                    MenuSlide.PlayVertical(control);
+            if (panel != null && panel.gameObject.activeInHierarchy)
+                MenuSlide.PlayTo(panel.gameObject, panel.localPosition,
+                    new Vector3(0f, MenuSlide.ReturnDistance, 0f),
+                    MenuSlide.ReturnDuration, MenuSlide.Ease.ExponentialInOut);
+            var saveName = (ChoiceUiField?.GetValue(menu) as GameObject)?.transform.Find("bg (1)")?.gameObject;
+            foreach (var shared in new[] { confirm?.gameObject, back?.gameObject, titleTemplate?.gameObject, saveName })
+                if (shared != null && shared.activeInHierarchy)
+                    MenuSlide.PlayTo(shared, shared.transform.localPosition,
+                        new Vector3(0f, MenuSlide.ReturnDistance, 0f),
+                        MenuSlide.ReturnDuration, MenuSlide.Ease.ExponentialInOut);
         }
 
         internal void RefreshSpawnOptions() => RefreshDisplay();

@@ -40,6 +40,9 @@ namespace NewBeginnings
             var ui = root.AddComponent<ProfilesUi>();
             ui.owner = owner;
             ui.Build();
+            owner.AddScroll(root.transform, "Profiles scroll", MenuScroll.Variant.MissionSheet,
+                .02f, 4.75f, 2.65f);
+            MenuSlide.AttachHorizontal(root);
             return ui;
         }
 

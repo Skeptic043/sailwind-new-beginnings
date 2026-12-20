@@ -61,6 +61,7 @@ namespace NewBeginnings
         internal const float MinWalkableHeadroom = 1.10f;
         internal const float MinEnclosedDeckHeadroom = 1.50f;
         internal const int MinEnclosedDeckCells = 24;
+        internal const float MaxEnclosedCeilingGap = 0.50f;
         internal const float MaxWalkStepHeight = 0.70f;
         internal const float MinTransitOverlap = 0.90f;
         internal const float MinReachOverlap = 0.50f;
@@ -205,6 +206,19 @@ namespace NewBeginnings
             // Admit an unreached interior component only when it has a substantial
             // standing-headroom floor (>= 1.50 m headroom, >= 24 interior cells),
             // leaving sealed bilges and tiny sub-hatch compartments excluded.
+            // The room must lie directly under space reached from the open deck,
+            // so a hold under a closed berth deck (Swan's scuttles) stays out.
+            var deckReached = new HashSet<BoatDeckCell>(reached);
+            bool UnderDeckReached(BoatDeckCell cell)
+            {
+                BoatDeckCell above = null;
+                foreach (var other in byColumn[CellKey(cell.Ix, cell.Iz)])
+                    if (other.FloorY > cell.FloorY && (above == null || other.FloorY < above.FloorY))
+                        above = other;
+                // The ceiling must be that floor's underside, not a dropped floor between.
+                return above != null && deckReached.Contains(above) &&
+                    above.FloorY - cell.CeilingY <= MaxEnclosedCeilingGap;
+            }
             var visitedEnclosed = new HashSet<BoatDeckCell>();
             for (var i = 0; i < allCells.Count; i++)
             {
@@ -222,7 +236,8 @@ namespace NewBeginnings
 
                 var standingInteriorCount = 0;
                 foreach (var cell in component)
-                    if (!cell.OpenDeck && cell.StrictInterior && cell.CeilingY - cell.FloorY >= MinEnclosedDeckHeadroom)
+                    if (!cell.OpenDeck && cell.StrictInterior && cell.CeilingY - cell.FloorY >= MinEnclosedDeckHeadroom &&
+                        UnderDeckReached(cell))
                         standingInteriorCount++;
 
                 if (standingInteriorCount >= MinEnclosedDeckCells)

@@ -328,7 +328,11 @@ namespace NewBeginnings
                     if (placement == null) yield break;
                     if (placement != null)
                     {
-                        if (placement.Commit(out var placed, out var problem)) target = placed;
+                        if (placement.Commit(out var placed, out var problem))
+                        {
+                            target = placed;
+                            placement.RecordCommittedPose();
+                        }
                         else
                         {
                             Plugin.Instance?.Error("The selected start cannot be handed to Sailwind (" + problem +
@@ -374,6 +378,7 @@ namespace NewBeginnings
                     if (!committed && Granted(placement))
                     {
                         committed = true; startCleanup = null;
+                        placement.RestoreIfMovedBeforeGrant();
                         Plugin.Instance?.DebugLog("Starting boat granted" + SinceSelection() + ".");
                         var selected = placement.Selected;
                         if (selected.Options?.VirtualCrew.Count > 0 && ModIntegrations.HasVirtualCrew)
@@ -557,6 +562,26 @@ namespace NewBeginnings
             private readonly PurchasableBoat[] starters;
             private readonly Transform starterBoat, lastBoat, lastOwnedBoat;
             private readonly Port lastPort;
+            private const float MaxPreGrantDriftMeters = 0.5f;
+            private const float MaxPreGrantDriftDegrees = 5f;
+            private struct CommittedPose
+            {
+                internal Transform Parent;
+                internal bool HasParent;
+                internal Vector3 LocalPosition;
+                internal Quaternion LocalRotation;
+                internal static CommittedPose Capture(Transform t) => new CommittedPose
+                {
+                    Parent = t.parent,
+                    HasParent = t.parent != null,
+                    LocalPosition = t.localPosition,
+                    LocalRotation = t.localRotation
+                };
+            }
+            private bool hasCommittedPose;
+            private CommittedPose committedBodyPose;
+            private bool hasCommittedAnchorPose;
+            private CommittedPose committedAnchorPose;
             private OffshoreHold offshoreHold;
             private PickupableBoatMooringRope frontRope, backRope;
             private bool moved, rolledBack, changedNative;
@@ -679,6 +704,75 @@ namespace NewBeginnings
             internal void ReleaseHull()
             {
                 if (moved && Selected.Body != null) Selected.Body.isKinematic = bodyKinematic;
+            }
+
+            // Record the pose handed off to Sailwind so a pre-grant teleport
+            // (such as Swan 1.2.0's abbey-berth loop) can be undone once at grant.
+            internal void RecordCommittedPose()
+            {
+                var body = Selected.Body;
+                if (body == null) return;
+                committedBodyPose = CommittedPose.Capture(body.transform);
+                hasCommittedAnchorPose = anchorBody != null;
+                if (hasCommittedAnchorPose) committedAnchorPose = CommittedPose.Capture(anchorBody.transform);
+                hasCommittedPose = true;
+            }
+
+            internal void RestoreIfMovedBeforeGrant()
+            {
+                if (!hasCommittedPose) return;
+                hasCommittedPose = false;
+                var body = Selected.Body;
+                if (body == null) return;
+                if (!HasDrifted(body.transform, committedBodyPose, out var distance, out var angle))
+                    return;
+                RestorePose(body, committedBodyPose);
+                if (hasCommittedAnchorPose && anchorBody != null &&
+                    HasDrifted(anchorBody.transform, committedAnchorPose, out _, out _))
+                    RestorePose(anchorBody, committedAnchorPose);
+                Physics.SyncTransforms();
+                Plugin.Instance?.Warn($"The starting boat moved {distance:F1} m ({angle:F1} deg) before the native grant. Restored it to its starting berth.");
+            }
+
+            private static bool HasDrifted(Transform transform, CommittedPose expected,
+                out float distance, out float angle)
+            {
+                distance = 0f;
+                angle = 0f;
+                if (expected.HasParent && expected.Parent == null) return false;
+                if (!expected.HasParent && transform.parent == null ||
+                    expected.HasParent && transform.parent == expected.Parent)
+                {
+                    distance = Vector3.Distance(transform.localPosition, expected.LocalPosition);
+                    angle = Quaternion.Angle(transform.localRotation, expected.LocalRotation);
+                }
+                else if (expected.HasParent)
+                {
+                    distance = Vector3.Distance(transform.position, expected.Parent.TransformPoint(expected.LocalPosition));
+                    angle = Quaternion.Angle(transform.rotation, expected.Parent.rotation * expected.LocalRotation);
+                }
+                else
+                {
+                    distance = Vector3.Distance(transform.position, expected.LocalPosition);
+                    angle = Quaternion.Angle(transform.rotation, expected.LocalRotation);
+                }
+                return !(distance <= MaxPreGrantDriftMeters && angle <= MaxPreGrantDriftDegrees);
+            }
+
+            private static void RestorePose(Rigidbody target, CommittedPose expected)
+            {
+                if (expected.HasParent && expected.Parent == null) return;
+                if (target.transform.parent != expected.Parent)
+                    target.transform.SetParent(expected.Parent, false);
+                target.transform.localPosition = expected.LocalPosition;
+                target.transform.localRotation = expected.LocalRotation;
+                target.position = target.transform.position;
+                target.rotation = target.transform.rotation;
+                if (!target.isKinematic)
+                {
+                    target.velocity = Vector3.zero;
+                    target.angularVelocity = Vector3.zero;
+                }
             }
 
             internal bool Commit(out Transform target, out string reason)

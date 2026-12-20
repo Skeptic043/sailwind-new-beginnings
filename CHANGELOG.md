@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.11.0
+
+### New
+
+- Slide-in animations to match the main menu
+
+### Fixed
+
+- Starter crates no longer end up in the [Swan](https://github.com/Regnion/Swan-class_Sloop-of-War)'s sealed lower hold under the berth deck
+- The [Swan](https://github.com/Regnion/Swan-class_Sloop-of-War) no longer slips back to Aestra Abbey at the start of a new game
+- Clicking a save slot after choosing `New Game` no longer flashes black behind the New Beginnings menu
+
 ## 1.10.6
 
 ### Changed

@@ -61,6 +61,9 @@ namespace NewBeginnings
             ui.owner = owner;
             ui.onClose = onClose;
             ui.Build();
+            owner.AddScroll(root.transform, "Virtual Crew scroll", MenuScroll.Variant.MissionSheet,
+                0f, 4.75f, 2.85f);
+            MenuSlide.AttachHorizontal(root);
             return ui;
         }
 
@@ -90,6 +93,7 @@ namespace NewBeginnings
         {
             listRoot = new GameObject("Virtual Crew List");
             listRoot.transform.SetParent(transform, false);
+            MenuSlide.AttachDepth(listRoot, owner.FrontSign);
             var root = listRoot.transform;
 
             owner.MakeLabel(root, "Virtual Crew title", "Virtual Crew", 0f, .88f, .016f);
@@ -126,6 +130,7 @@ namespace NewBeginnings
         {
             editorRoot = new GameObject("Virtual Crew Editor");
             editorRoot.transform.SetParent(transform, false);
+            MenuSlide.AttachDepth(editorRoot, owner.FrontSign);
             var root = editorRoot.transform;
 
             editorTitle = owner.MakeLabel(root, "Crew editor title", "Add Crew", 0f, .88f, .016f);

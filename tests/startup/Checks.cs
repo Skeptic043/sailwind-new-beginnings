@@ -295,7 +295,8 @@ static partial class Checks
             StartingCrewAtDock,
             StartingCrewAtSea,
             StartingCrewCancelled,
-            StartingCrewTimeout
+            StartingCrewTimeout,
+            PreGrantDisplacementRestoresAtGrant
         };
         foreach (var test in cases)
         {
@@ -1227,6 +1228,113 @@ static partial class Checks
     }
 
     static void FreeShipyardExitCleanup() => DischargeBoundary.DischargeChecks.Run(Check);
+
+    static void PreGrantDisplacementRestoresAtGrant()
+    {
+        // Large displacement (simulating Swan 1.2.0 abbey-berth snap) on a moored start.
+        var f = new Fixture(beforeBegin: SetupOrdinaryPort);
+        f.Until(() => f.Menu.Native != null);
+        var committedPos = f.Selected.Body.position;
+        var committedRot = f.Selected.Body.rotation;
+        var yaw90 = new Quaternion(0f, (float)Math.Sin(Math.PI / 4), 0f, (float)Math.Cos(Math.PI / 4));
+        var syncBefore = Physics.SyncCalls;
+        f.Selected.Body.transform.SetPositionAndRotation(committedPos + new Vector3(100000f, 0f, 0f), yaw90);
+        f.Selected.Body.velocity = new Vector3(5f, 0f, 0f);
+        f.Selected.Body.angularVelocity = new Vector3(0f, 2f, 0f);
+        f.Finish();
+        Check(f.Selected.Boat.purchased, "displaced boat was not granted");
+        Check(Vector3.Distance(f.Selected.Body.position, committedPos) < 0.001f &&
+            Quaternion.Angle(f.Selected.Body.rotation, committedRot) < 0.01f,
+            "displaced boat was not restored to its committed berth pose at grant");
+        // StartupShipyard.Open builds the yard at selected.Saveable.gameObject.transform.position.
+        Check(Vector3.Distance(f.Selected.Saveable.transform.position, committedPos) < 0.001f,
+            "free shipyard reference transform did not sit on the berth after grant");
+        Check(f.Selected.Body.velocity.Equals(Vector3.zero) &&
+            f.Selected.Body.angularVelocity.Equals(Vector3.zero),
+            "restored boat kept stale velocity");
+        Check(Physics.SyncCalls > syncBefore, "restored boat did not call Physics.SyncTransforms");
+        Check(Plugin.Instance.Warnings.Count == 1 && Plugin.Instance.Warnings[0].Contains("100000"),
+            "displaced boat did not log one warning naming the distance");
+
+        // No displacement or small drift within tolerance: leave the boat alone and log nothing.
+        var small = new Fixture(beforeBegin: SetupOrdinaryPort);
+        small.Until(() => small.Menu.Native != null);
+        var drifted = small.Selected.Body.position + new Vector3(0.2f, 0f, 0f);
+        small.Selected.Body.transform.SetPositionAndRotation(drifted, small.Selected.Body.rotation);
+        small.Finish();
+        Check(Vector3.Distance(small.Selected.Body.position, drifted) < 0.001f,
+            "small drift within tolerance was needlessly restored");
+        Check(Plugin.Instance.Warnings.Count == 0,
+            "small drift within tolerance logged a warning");
+
+        // Floating-origin parent shift keeps local pose unchanged: no restore and no warning.
+        var shifted = new Fixture(beforeBegin: SetupOrdinaryPort);
+        shifted.Until(() => shifted.Menu.Native != null);
+        var localBefore = shifted.Selected.Body.transform.localPosition;
+        shifted.World.position += new Vector3(5000f, 0f, 0f);
+        shifted.Finish();
+        Check(Vector3.Distance(shifted.Selected.Body.transform.localPosition, localBefore) < 0.001f &&
+            Plugin.Instance.Warnings.Count == 0,
+            "floating-origin parent shift triggered a spurious restore");
+
+        // Rotation-only drift (> 5 deg) restores the committed pose and logs one warning.
+        var rotated = new Fixture(beforeBegin: SetupOrdinaryPort);
+        rotated.Until(() => rotated.Menu.Native != null);
+        var rotCommitted = rotated.Selected.Body.rotation;
+        rotated.Selected.Body.transform.rotation = yaw90;
+        rotated.Finish();
+        Check(Quaternion.Angle(rotated.Selected.Body.rotation, rotCommitted) < 0.01f &&
+            Plugin.Instance.Warnings.Count == 1,
+            "rotation-only drift before grant was not restored with one warning");
+
+        // Offshore-held and at-sea starts restore to their own committed poses.
+        var offshore = new Fixture(pirateOffshore: true);
+        offshore.Until(() => offshore.Menu.Native != null);
+        var offshorePos = offshore.Selected.Body.position;
+        offshore.Selected.Body.transform.position = offshorePos + new Vector3(250f, 0f, 0f);
+        offshore.Finish();
+        Check(Vector3.Distance(offshore.Selected.Body.position, offshorePos) < 0.001f &&
+            Plugin.Instance.Warnings.Count == 1,
+            "offshore-held start was not restored to its committed pose");
+
+        var atSea = new Fixture(beforeBegin: x => x.Selected.Scenario = new Scenario { Place = ScenarioPlace.FarAtSea });
+        atSea.Until(() => atSea.Menu.Native != null);
+        var seaPos = atSea.Selected.Body.position;
+        atSea.Selected.Body.transform.position = seaPos + new Vector3(250f, 0f, 0f);
+        atSea.Finish();
+        Check(Vector3.Distance(atSea.Selected.Body.position, seaPos) < 0.001f &&
+            Plugin.Instance.Warnings.Count(w => w.Contains("before the native grant")) == 1,
+            "at-sea start was not restored to its committed pose");
+
+        // Dragged anchor, kinematic hull (matching Swan's hold) and reparented hull.
+        var dragged = new Fixture(beforeBegin: SetupOrdinaryPort);
+        dragged.Until(() => dragged.Menu.Native != null);
+        var hullCommitted = dragged.Selected.Body.position;
+        var anchorCommitted = dragged.AnchorBody.position;
+        var otherParent = At(5000f, 0f, 0f);
+        dragged.Selected.Body.isKinematic = true;
+        dragged.Selected.Body.transform.SetParent(otherParent, false);
+        dragged.Selected.Body.transform.localPosition = new Vector3(12f, 0f, 0f);
+        dragged.AnchorBody.transform.position = anchorCommitted + new Vector3(100000f, 0f, 0f);
+        dragged.Finish();
+        Check(dragged.Selected.Body.transform.parent == dragged.World &&
+            Vector3.Distance(dragged.Selected.Body.position, hullCommitted) < 0.001f &&
+            dragged.Selected.Body.isKinematic &&
+            Vector3.Distance(dragged.AnchorBody.position, anchorCommitted) < 0.001f &&
+            Plugin.Instance.Warnings.Count == 1,
+            "reparented kinematic hull or dragged anchor was not restored cleanly");
+
+        // Destroyed original parent skips restoring stale parent-local coordinates.
+        var lostParent = new Fixture(beforeBegin: SetupOrdinaryPort);
+        lostParent.Until(() => lostParent.Menu.Native != null);
+        lostParent.Selected.Body.transform.SetParent(null, true);
+        var liveWorldPos = lostParent.Selected.Body.position;
+        lostParent.World.Destroyed = true;
+        lostParent.Finish();
+        Check(Vector3.Distance(lostParent.Selected.Body.position, liveWorldPos) < 0.001f &&
+            Plugin.Instance.Warnings.Count == 0,
+            "destroyed parent triggered a restore using stale local coordinates");
+    }
 
     static void StartupShipyardCatalogSelectsNearestAndFallbacks()
     {

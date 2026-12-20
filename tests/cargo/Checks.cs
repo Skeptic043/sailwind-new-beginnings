@@ -250,6 +250,28 @@ namespace NewBeginnings
             var closedPlan = new BoatCargoPlanner(closedReachable).Plan(smallCrates);
             Check(closedPlan.Placed.Count == 6 && closedPlan.Placed.TrueForAll(s => s.LocalBottomCenter.y < 3.9f),
                 "cargo on a closed-hatch ship was placed on top deck instead of below deck");
+
+            // Swan's lower hold: a second sealed level under the closed berth deck,
+            // reached only through closed scuttles. Its keel trough has standing
+            // headroom, but it lies under the berth deck, not under reachable space.
+            var stackedCells = new List<BoatDeckCell>();
+            for (var ix = 0; ix <= 7; ix++)
+            for (var iz = 0; iz <= 7; iz++)
+            {
+                stackedCells.Add(MakeCell(ix, iz, 4.0f, float.PositiveInfinity, true));
+                // Berth deck under the open deck; fittings filter out its floor at iz 0..3.
+                if (iz >= 4) stackedCells.Add(MakeCell(ix, iz, 2.0f, 3.9f, false));
+                stackedCells.Add(MakeCell(ix, iz, 0.2f, 1.95f, false)); // lower hold under the berth deck
+            }
+            var stackedReachable = BoatCargoPlanner.FilterReachableCells(stackedCells);
+            Check(stackedReachable.Exists(c => !c.OpenDeck && MathF.Abs(c.FloorY - 2.0f) < 0.01f),
+                "closed berth deck under the open deck was dropped beside a lower hold");
+            Check(stackedReachable.TrueForAll(c => c.FloorY >= 1.99f),
+                "sealed lower hold under a closed berth deck leaked into reachable cells");
+            var stackedPlan = new BoatCargoPlanner(stackedReachable).Plan(smallCrates);
+            Check(stackedPlan.Placed.Count == 6 && stackedPlan.Placed.TrueForAll(s =>
+                    s.LocalBottomCenter.y >= 1.99f && s.LocalBottomCenter.y < 3.9f),
+                "small crates were stowed in the sealed lower hold instead of the berth deck");
         }
 
         static bool InvokeDestroyPrefix(ShipItem item)

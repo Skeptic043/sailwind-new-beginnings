@@ -111,6 +111,11 @@ namespace UnityEngine
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x - b.x, a.y - b.y, a.z - b.z);
         public static Vector3 operator *(Vector3 a, float n) => new(a.x * n, a.y * n, a.z * n);
         public static Vector3 Scale(Vector3 a, Vector3 b) => new(a.x * b.x, a.y * b.y, a.z * b.z);
+        public static float Distance(Vector3 a, Vector3 b)
+        {
+            var dx = a.x - b.x; var dy = a.y - b.y; var dz = a.z - b.z;
+            return (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
         public override string ToString() => $"({x},{y},{z})";
     }
 
@@ -131,6 +136,12 @@ namespace UnityEngine
         {
             var n = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
             return new(-q.x / n, -q.y / n, -q.z / n, q.w / n);
+        }
+
+        public static float Angle(Quaternion a, Quaternion b)
+        {
+            var dot = Math.Abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w);
+            return (float)(Math.Acos(Math.Min(1.0, dot)) * (360.0 / Math.PI));
         }
 
         public static Quaternion operator *(Quaternion a, Quaternion b) => new(a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z);
@@ -274,8 +285,10 @@ namespace UnityEngine
 
     public static class Physics
     {
+        public static int SyncCalls;
         public static void SyncTransforms()
         {
+            SyncCalls++;
         }
     }
 }

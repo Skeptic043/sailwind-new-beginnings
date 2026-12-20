@@ -253,6 +253,7 @@ namespace NewBeginnings
             var ui = root.AddComponent<StartingOptionsUi>();
             ui.owner = owner;
             ui.Build();
+            MenuSlide.AttachVertical(root);
             return ui;
         }
 
@@ -277,6 +278,9 @@ namespace NewBeginnings
         {
             contentRoot = new GameObject("Starting options content");
             contentRoot.transform.SetParent(transform, false);
+            owner.AddScroll(contentRoot.transform, "Starting options scroll", MenuScroll.Variant.OpenScroll,
+                .09f, 6.15f, 2.70f);
+            MenuSlide.AttachVertical(contentRoot);
             var content = contentRoot.transform;
             owner.MakeLabel(content, "Starting options title", "Starting Options", 0f, .99f, .016f);
             scenarioNotice = owner.MakeLabel(content, "Scenario presets", "", 0f, .88f, .007f);
@@ -569,7 +573,7 @@ namespace NewBeginnings
         {
             if (IsOpen || Plugin.Instance?.StartOptions == null) return;
             var scenario = Plugin.Instance.ActiveScenario;
-            scenarioNotice.text = scenario?.SetupNotice ?? "";
+            scenarioNotice.text = "";
             draft = Plugin.Instance.StartOptions.Copy();
             for (var i = 0; i < amounts.Length; i++)
                 amounts[i] = AmountText(draft.CurrencyOverrides[i]);
@@ -646,6 +650,8 @@ namespace NewBeginnings
 
         private void ShowTab(int index)
         {
+            var previousTab = tab;
+            var previousRandom = showingRandom;
             Blur();
             tab = index;
             moneyPage.SetActive(tab == 0);
@@ -654,6 +660,7 @@ namespace NewBeginnings
             if (modsPage != null) modsPage.SetActive(tab == 4);
             equipmentPage.SetActive(tab == 2 && !showingRandom);
             randomPage.SetActive(tab == 2 && showingRandom);
+            SlideTabPage(previousTab, previousRandom);
             MenuUi.SetEnabled(moneyTab, tab != 0);
             MenuUi.SetEnabled(reputationTab, tab != 1);
             MenuUi.SetEnabled(equipmentTab, tab != 2 || showingRandom);
@@ -666,6 +673,18 @@ namespace NewBeginnings
             RefreshRandom();
             RefreshMods();
             owner.RefreshSpawnOptions();
+        }
+
+        private void SlideTabPage(int previousTab, bool previousRandom)
+        {
+            if (tab == previousTab && showingRandom == previousRandom) return;
+            var active = tab == 0 ? moneyPage
+                : tab == 1 ? reputationPage
+                : tab == 2 ? (showingRandom ? randomPage : equipmentPage)
+                : tab == 3 ? spawnPage
+                : modsPage;
+            if (active == null) return;
+            MenuSlide.PlayTab(active, tab == previousTab ? (showingRandom ? 1 : -1) : (tab > previousTab ? 1 : -1));
         }
 
         private void RefreshRandom()
