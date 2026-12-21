@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.11.3
+
+### New
+
+- `Escape` steps back through the New Beginnings menus to the main menu
+
+### Fixed
+
+- Cleaned up [Dangerous Waters](https://github.com/Dixiecapt/Dangerous-Waters) items names `Items & Cargo`
+- The [Swan](https://github.com/Regnion/Swan-class_Sloop-of-War)'s 6-pounder, carronade and 6 lb shot now appear in `Items & Cargo` (thanks Knights Who Say on Discord)
+
 ## 1.11.0
 
 ### New

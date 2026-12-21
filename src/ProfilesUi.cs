@@ -113,6 +113,16 @@ namespace NewBeginnings
             owner.ShowStartingOptions(false);
         }
 
+        // Escape (MenuUi.StepBack): stop typing, then drop a pending overwrite or
+        // delete, then leave as Done does.
+        internal void StepBack()
+        {
+            if (typing) typing = false;
+            else if (confirmingSave || confirmingDelete) { confirmingSave = confirmingDelete = false; message.text = ""; }
+            else { Close(); return; }
+            Refresh();
+        }
+
         private void OnDisable()
         {
             if (IsOpen) Close();
@@ -263,7 +273,8 @@ namespace NewBeginnings
                 Show();
             }
             if (!typing) return;
-            if (Input.GetKeyDown(KeyCode.Escape)) { typing = false; Show(); return; }
+            // MenuUi.StepBack owns Escape; no typing this frame.
+            if (Input.GetKeyDown(KeyCode.Escape)) return;
             if ((Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && Input.GetKeyDown(KeyCode.A))
             {
                 selectAll = true;

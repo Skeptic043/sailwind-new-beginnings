@@ -471,6 +471,14 @@ public enum TransactionCategory
     otherItems
 }
 
+namespace BepInEx
+{
+    public class BepInDependency
+    {
+        public string DependencyGUID;
+    }
+}
+
 namespace BepInEx.Bootstrap
 {
     public static class Chainloader
@@ -482,6 +490,7 @@ namespace BepInEx.Bootstrap
     {
         public object Instance;
         public Metadata Metadata = new();
+        public IEnumerable<BepInDependency> Dependencies = new List<BepInDependency>();
     }
 
     public class Metadata

@@ -208,6 +208,16 @@ namespace NewBeginnings
             Refresh();
         }
 
+        // Escape (MenuUi.StepBack): stop typing, then Cancel an open crew member,
+        // then leave as Done does.
+        internal void StepBack()
+        {
+            if (typingName) { typingName = false; selectAll = false; }
+            else if (editing) CancelEditor();
+            else { Close(); return; }
+            Refresh();
+        }
+
         internal void Close()
         {
             if (!IsOpen) return;
@@ -475,13 +485,8 @@ namespace NewBeginnings
                 HandleEditorPointerInput();
             }
             if (!editing || !typingName || editingMember == null) return;
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                typingName = false;
-                selectAll = false;
-                Refresh();
-                return;
-            }
+            // MenuUi.StepBack owns Escape; no typing this frame.
+            if (Input.GetKeyDown(KeyCode.Escape)) return;
             if ((Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && Input.GetKeyDown(KeyCode.A))
                 selectAll = true;
             var current = editingMember.Name ?? "";

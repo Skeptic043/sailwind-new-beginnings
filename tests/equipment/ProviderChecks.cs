@@ -79,8 +79,10 @@ static class ModChecks
         AmbiguousProviderIdentity(check);
         GenericScaleEligibility(check);
         CustomItemOwnership(check);
+        SharedAssemblyOwnership(check);
         VisibleGeometry(check);
         NavigationDisplayName(check);
+        InternalPrefabNames(check);
         DynamicNativeDiscovery(check);
     }
 
@@ -282,8 +284,11 @@ static class ModChecks
         check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 1, "ownerless furniture omitted");
         tool.GetComponent<ShipItem>().category = TransactionCategory.toolsAndSupplies;
         tool.AddComponent(GenericComponent);
+        // Two plugins from one DLL are one mod: with no dependency between
+        // them the item is named after the first GUID.
         Provider("test.ambiguous", BepInEx.Bootstrap.Chainloader.PluginInfos["test.tools"].Instance);
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "ambiguous provenance fell back to ownerless");
+        entries = ModEquipment.Discover(PrefabsDirectory.instance);
+        check(entries.Length == 1 && entries[0].SourceId == "test.ambiguous", "shared-DLL provenance omitted or named unstably");
     }
 
     static void FurnitureExclusion(Action<bool, string> check)
@@ -321,6 +326,34 @@ static class ModChecks
                 var eligible = scale > 0f && !float.IsNaN(scale) && !float.IsInfinity(scale);
                 check((ModEquipment.Discover(PrefabsDirectory.instance).Length == 1) == eligible, "invalid scale admitted or valid scale rejected");
             }
+    }
+
+    // One DLL holding two plugins, the second depending on the first (Swan
+    // ships com.swan.ship and com.swan.jollyboat in Swan.dll): its items are one
+    // mod's items, named after the plugin the other depends on.
+    static void SharedAssemblyOwnership(Action<bool, string> check)
+    {
+        Reset();
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("SharedMod" + Guid.NewGuid()), AssemblyBuilderAccess.Run);
+        var module = assembly.DefineDynamicModule("main");
+        var gun = module.DefineType("SharedMod.Gun", TypeAttributes.Public, typeof(ShipItem)).CreateType();
+        var part = module.DefineType("SharedMod.Part", TypeAttributes.Public, typeof(MonoBehaviour)).CreateType();
+        var main = module.DefineType("SharedMod.Plugin", TypeAttributes.Public).CreateType();
+        var boat = module.DefineType("SharedMod.BoatPlugin", TypeAttributes.Public).CreateType();
+        Provider("test.shared.boat", Activator.CreateInstance(boat));
+        Provider("test.shared", Activator.CreateInstance(main));
+        BepInEx.Bootstrap.Chainloader.PluginInfos["test.shared.boat"].Dependencies =
+            new[] { new BepInEx.BepInDependency { DependencyGUID = "test.shared" } };
+        Tool(820, "PEG_SixPounder", TransactionCategory.furniture, gun).AddComponent(part);
+        Tool(821, "PEG_Crate", TransactionCategory.otherItems).AddComponent(part);
+        var entries = ModEquipment.Discover(PrefabsDirectory.instance);
+        check(entries.Length == 2 && entries.All(entry => entry.SourceId == "test.shared"),
+            "items of a DLL with two plugins omitted or named after the dependent plugin");
+        // Code from two different mods on one item still has no single owner.
+        GenericProvider();
+        Tool(822, "PEG_Mixed", TransactionCategory.furniture, gun).AddComponent(GenericComponent);
+        entries = ModEquipment.Discover(PrefabsDirectory.instance);
+        check(entries.Length == 2 && entries.All(entry => entry.Index != 822), "item mixing two mods' DLLs offered");
     }
 
     static void CustomItemOwnership(Action<bool, string> check)
@@ -362,7 +395,8 @@ static class ModChecks
         check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "custom root used ownerless fallback");
         Provider("test.tools", customOwner);
         Provider("ambiguous.custom", customOwner);
-        check(ModEquipment.Discover(PrefabsDirectory.instance).Length == 0, "custom root accepted ambiguous provider");
+        entries = ModEquipment.Discover(PrefabsDirectory.instance);
+        check(entries.Length == 1 && entries[0].SourceId == "ambiguous.custom", "custom root from a shared DLL omitted or named unstably");
     }
 
     static void VisibleGeometry(Action<bool, string> check)
@@ -432,6 +466,32 @@ static class ModChecks
         var entries = ModEquipment.Discover(PrefabsDirectory.instance);
         check(entries.Single().DisplayName == "Bearing Compass", "Bearing Compass label not cleaned");
         check(entries.Single().Key == "mod:com.larsonlogistics.sailwind.navsuite:BearingCompass:ShipItem", "Bearing Compass label changed stable selection key");
+    }
+
+    // Dangerous Waters (DW_PREFAB_) and Swan (PEG_) prefab names are internal:
+    // the item's own name is the label, and the two swivel guns stay apart.
+    static void InternalPrefabNames(Action<bool, string> check)
+    {
+        foreach (var (id, prefab, name, label) in new[]
+        {
+            ("com.roy.dangerouswaters", "DW_PREFAB_GunSmasher", "Smasher (carronade)", "Smasher (carronade)"),
+            ("com.roy.dangerouswaters", "DW_PREFAB_SwivelGun", "swivel gun", "Swivel gun"),
+            ("com.roy.dangerouswaters", "DW_PREFAB_SwivelGunRail", "swivel gun (rail mount)", "Swivel gun (rail mount)"),
+            ("com.swan.ship", "PEG_SixPounder", "6-pounder", "6-pounder"),
+            ("test.tools", "PEG_SixPounder", "6-pounder", "6-pounder (PEG SixPounder)")
+        })
+        {
+            Reset();
+            Provider(id, new object());
+            var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Named" + Guid.NewGuid()), AssemblyBuilderAccess.Run);
+            var module = assembly.DefineDynamicModule("main");
+            var type = module.DefineType("Named.Item", TypeAttributes.Public, typeof(ShipItem)).CreateType();
+            BepInEx.Bootstrap.Chainloader.PluginInfos[id].Instance = Activator.CreateInstance(module.DefineType("Named.Plugin", TypeAttributes.Public).CreateType());
+            Tool(830, prefab, TransactionCategory.furniture, type).GetComponent<ShipItem>().name = name;
+            var entries = ModEquipment.Discover(PrefabsDirectory.instance);
+            check(entries.Length == 1 && entries[0].DisplayName == label, "label for " + prefab + " from " + id + " is not " + label);
+            check(entries.Length == 1 && entries[0].Key.Contains(prefab), "label cleanup changed the selection key for " + prefab);
+        }
     }
 
     static void DynamicNativeDiscovery(Action<bool, string> check)

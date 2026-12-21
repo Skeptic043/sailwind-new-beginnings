@@ -175,7 +175,7 @@ ui_members += menu[menu.index('private bool IsSelectedPort'):menu.index('private
 ui_members += '\n'.join(block(menu, marker) for marker in [
     'internal bool CanStart(', 'internal void ShowCatalogUnavailable(', 'private void RefreshDisplay()', 'private void CyclePort(', 'private void TogglePortPool(',
     'private void ToggleModPorts()', 'private void ToggleSecretIslands()', 'private void ToggleShipyardPortsOnly()', 'private void ToggleNoShipyardPorts()',
-    'internal void ShowStartingOptions(', 'private bool UpdateReplacement()', 'private void OpenEditor(', 'private void CloseEditor(',
+    'private void StepBack()', 'internal void ShowStartingOptions(', 'private bool UpdateReplacement()', 'private void OpenEditor(', 'private void CloseEditor(',
     'private void ToggleEditorRow(', 'private void ClearEditorExclusions()', 'private void ShowEditorTab(', 'private void RefreshEditor()', 'private void OnSettingsReloaded()',
     'private void Changed()', 'private void OnDisable()', 'internal static void SetEnabled(',
     'private static void SetButtonVisible(', 'private static string Trim('])
@@ -185,7 +185,7 @@ panel_source = options_ui[options_ui.index('internal sealed class StartingOption
 panel_members += '\n'.join(block(panel_source, marker) for marker in [
     'internal void Open()', 'internal void Close(bool save)', 'internal void ApplyExternalChange()',
     'private void OnDisable()', 'private void ShowTab(int index)', 'internal void ShowExclusionEditor(bool visible)',
-    'private void Blur()'])
+    'private void Blur()', 'internal void StepBack()', 'private void Done()'])
 # Expose the unchanged tab/disable bodies to the behavioral fixture.
 panel_members = panel_members.replace('private void ShowTab(', 'internal void ShowTab(').replace('private void OnDisable()', 'internal void OnDisable()')
 (here / 'Ui.generated.cs').write_text((here / 'UiHarness.template.cs').read_text()

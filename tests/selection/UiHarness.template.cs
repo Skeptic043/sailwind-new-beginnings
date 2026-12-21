@@ -112,7 +112,7 @@ class UiHarness
     // Real panel navigation/draft lifetime; only visual refresh, scene objects and equipment discovery are doubled.
     class PanelHarness
     {
-        internal sealed class VirtualCrewDouble { internal bool IsOpen; internal void Close() => IsOpen = false; }
+        internal sealed class VirtualCrewDouble { internal bool IsOpen; internal int StepBacks; internal void Close() => IsOpen = false; internal void StepBack() => StepBacks++; }
         internal VirtualCrewDouble virtualCrewUi = new();
         internal UiHarness owner;
         internal bool IsOpen;
@@ -188,13 +188,22 @@ class UiHarness
     sealed class ProfilesDouble
     {
         internal bool IsOpen;
-        internal int Refreshes;
+        internal int Refreshes, StepBacks;
         internal void Close() => IsOpen = false;
+        internal void StepBack() => StepBacks++;
         internal void Refresh() => Refreshes++;
     }
 
     ProfilesDouble profiles = new();
     void ClosePicker() => picking = false;
+    void LeavePicker() => picking = false;
+    enum StartMenuButtonType { Back }
+    sealed class StartMenuDouble
+    {
+        internal int Backs;
+        internal void ButtonClick(StartMenuButtonType button) => Backs++;
+    }
+    StartMenuDouble menu = new();
     void RefreshPicker()
     {
     }
@@ -328,6 +337,7 @@ class UiHarness
         new CrewEditor().Test(check);
         ReplacementToggle(check);
         SubmenuNavigation(check);
+        EscapeStepsBack(check);
         ConfigureBeforeRandom(check);
         ShipyardFiltersAndClear(check);
         var ordered = new UiHarness();
@@ -605,6 +615,43 @@ class UiHarness
         ui.CloseEditor();
         check(!ui.individualExclusions.IsBoatExcluded(boat) && !ui.individualExclusions.IsPortExcluded(plain) && ui.individualExclusions.IsPortExcluded(hidden), "Done must save cleared exclusions from both tabs");
         ui.startingOptions.Close(false);
+    }
+
+    // Escape leaves one level per press, innermost first, and only the main
+    // panel hands it to Sailwind's own Back (the main menu).
+    private static void EscapeStepsBack(Action<bool, string> check)
+    {
+        var plugin = Plugin.Instance;
+        var ui = new UiHarness();
+        ui.settings = plugin.Settings;
+        ui.individualExclusions = plugin.Exclusions;
+        ui.startingOptions.Open();
+        ui.startingOptions.ShowTab(3);
+        ui.OpenEditor(false);
+        ui.StepBack();
+        check(!ui.editing && ui.startingOptions.IsOpen, "Escape did not close only the exclusions editor");
+        ui.startingOptions.ShowTab(2);
+        ui.startingOptions.focusedSearch = true;
+        ui.StepBack();
+        check(!ui.startingOptions.focusedSearch && ui.startingOptions.IsOpen, "Escape while typing did more than stop typing");
+        ui.startingOptions.showingRandom = true;
+        ui.StepBack();
+        check(!ui.startingOptions.showingRandom && ui.startingOptions.IsOpen, "Escape on the random loadout page did not return to the item list");
+        ui.startingOptions.virtualCrewUi.IsOpen = true;
+        ui.StepBack();
+        check(ui.startingOptions.virtualCrewUi.StepBacks == 1 && ui.startingOptions.IsOpen, "Escape did not go to the open Virtual Crew page first");
+        ui.startingOptions.virtualCrewUi.IsOpen = false;
+        ui.StepBack();
+        check(!ui.startingOptions.IsOpen && ui.menu.Backs == 0, "Escape did not close Starting Options as Done does");
+        ui.profiles.IsOpen = true;
+        ui.StepBack();
+        check(ui.profiles.StepBacks == 1 && ui.menu.Backs == 0, "Escape did not go to the open profiles page");
+        ui.profiles.IsOpen = false;
+        ui.picking = true;
+        ui.StepBack();
+        check(!ui.picking && ui.menu.Backs == 0, "Escape did not leave the scenario picker");
+        ui.StepBack();
+        check(ui.menu.Backs == 1, "Escape on the main panel did not use Sailwind's Back to the main menu");
     }
 
     private static void SubmenuNavigation(Action<bool, string> check)

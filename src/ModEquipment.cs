@@ -33,6 +33,7 @@ namespace NewBeginnings
             internal string Name;
             internal Assembly Assembly;
             internal string Directory;
+            internal string[] Dependencies;
         }
 
         internal static string CanonicalName(string name)
@@ -65,7 +66,9 @@ namespace NewBeginnings
                     Name = info.Metadata.Name,
                     Assembly = info.Instance.GetType().Assembly,
                     Directory = info.Instance.GetType().Assembly.IsDynamic ? null :
-                        Path.GetDirectoryName(info.Instance.GetType().Assembly.Location)
+                        Path.GetDirectoryName(info.Instance.GetType().Assembly.Location),
+                    Dependencies = info.Dependencies?.Select(dependency => dependency.DependencyGUID).ToArray() ??
+                        Array.Empty<string>()
                 }).ToArray();
             if (providers.Length == 0) return Array.Empty<EquipmentEntry>();
             var found = new List<EquipmentEntry>();
@@ -93,7 +96,7 @@ namespace NewBeginnings
             if (!HasVisibleMesh(prefab)) return Reject("no visible mesh", out rejection);
             if (!ValidScale(prefab.transform.localScale)) return Reject("invalid scale", out rejection);
             if (ExcludedName(prefab.name) || ExcludedName(item.name)) return Reject("excluded by name", out rejection);
-            var owners = Owners(prefab, providers).Distinct().ToArray();
+            var owners = OnePerAssembly(Owners(prefab, providers).Distinct()).ToArray();
             var itemAssembly = item.GetType().Assembly;
             var modItemType = itemAssembly != typeof(ShipItem).Assembly;
             if (modItemType && (owners.Length != 1 || owners[0].Assembly != itemAssembly))
@@ -141,9 +144,22 @@ namespace NewBeginnings
         // The authored variant name distinguishes same-name gauges, compasses
         // and telltales without exposing a mutable save index. Known mod items
         // get a fixed title and no suffix that only repeats the item.
+        // Prefab names that are internal code names, not variants: Dangerous
+        // Waters' DW_PREFAB_<kind> and Swan's PEG_<piece>. The item's own name
+        // is the label (DW's swivel gun and swivel gun (rail mount) stay apart).
+        private static readonly Dictionary<string, string> InternalPrefabPrefixes =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "com.roy.dangerouswaters", "DW_PREFAB_" },
+                { "com.swan.ship", "PEG_" }
+            };
+
         private static string DisplayName(string providerId, string title, string variant)
         {
             if (providerId == NavigationProvider && variant == "BearingCompass") return "Bearing Compass";
+            if (!string.IsNullOrWhiteSpace(title) && InternalPrefabPrefixes.TryGetValue(providerId, out var prefix) &&
+                (variant ?? "").StartsWith(prefix, StringComparison.Ordinal))
+                return Capitalize(CleanLabel(title));
             if (!string.IsNullOrWhiteSpace(variant) && ManualModNames.TryGetValue(variant.Trim(), out var manual))
                 return manual;
             var cleanTitle = CleanLabel(title);
@@ -276,6 +292,17 @@ namespace NewBeginnings
                 foreach (var owner in owners) yield return owner;
             }
         }
+
+        // Plugins built into one DLL are one mod (Swan.dll holds com.swan.ship and
+        // com.swan.jollyboat). Its items are named after the plugin the others in
+        // that DLL depend on, else the first GUID, so the saved key stays stable.
+        private static IEnumerable<Provider> OnePerAssembly(IEnumerable<Provider> owners) =>
+            owners.GroupBy(owner => owner.Assembly).Select(group =>
+            {
+                var ids = new HashSet<string>(group.Select(owner => owner.Id), StringComparer.Ordinal);
+                return group.OrderBy(owner => owner.Dependencies.Any(ids.Contains) ? 1 : 0)
+                    .ThenBy(owner => owner.Id, StringComparer.Ordinal).First();
+            });
 
         private static bool KnownEquipment(Provider provider, GameObject prefab)
         {

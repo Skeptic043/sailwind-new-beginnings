@@ -303,11 +303,7 @@ namespace NewBeginnings
             }
             message = owner.MakeLabel(content, "Starting options message", "", 0f, -.78f, .009f);
             // On the random loadout page, Done returns to the equipment list.
-            Button(content, "Save starting options", "Done", 0f, -.97f, .82f, .64f, () =>
-            {
-                if (tab == 2 && showingRandom) { showingRandom = false; ShowTab(2); }
-                else Close(true);
-            });
+            Button(content, "Save starting options", "Done", 0f, -.97f, .82f, .64f, Done);
             spawnPage = Page("Spawn");
             owner.BuildSpawnOptions(spawnPage.transform);
             if (ModIntegrations.HasAny) BuildModsPage();
@@ -593,6 +589,20 @@ namespace NewBeginnings
             contentRoot.SetActive(true);
             gameObject.SetActive(true);
             ShowTab(0);
+        }
+
+        private void Done()
+        {
+            if (tab == 2 && showingRandom) { showingRandom = false; ShowTab(2); }
+            else Close(true);
+        }
+
+        // Escape (MenuUi.StepBack): the Virtual Crew page first, then typing, then Done.
+        internal void StepBack()
+        {
+            if (virtualCrewUi != null && virtualCrewUi.IsOpen) virtualCrewUi.StepBack();
+            else if (focusedCurrency >= 0 || focusedEquipment >= 0 || focusedSearch) Blur();
+            else Done();
         }
 
         internal void Close(bool save)
@@ -1042,11 +1052,8 @@ namespace NewBeginnings
                 if (scroll < -.01f) { Blur(); page++; RefreshEquipment(); }
                 else if (scroll > .01f) { Blur(); page--; RefreshEquipment(); }
             }
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                if (focusedCurrency >= 0 || focusedEquipment >= 0 || focusedSearch) Blur();
-                return;
-            }
+            // MenuUi.StepBack owns Escape; no typing this frame.
+            if (Input.GetKeyDown(KeyCode.Escape)) return;
             if (focusedSearch && tab == 2 && !showingRandom)
             {
                 if ((Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && Input.GetKeyDown(KeyCode.A))

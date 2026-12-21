@@ -431,7 +431,9 @@ namespace NewBeginnings
 
         private void Update()
         {
-            if (!built || replacing != true) return;
+            if (!built) return;
+            if (Input.GetKeyDown(KeyCode.Escape)) StepBack();
+            if (replacing != true) return;
             // Optional providers can initialize after the menu opens. Keep the
             // catalog live only while this panel is active, without saving settings.
             if (registrationRevision != StartPorts.Revision || Time.realtimeSinceStartup >= nextDiscoveryRefresh)
@@ -897,16 +899,30 @@ namespace NewBeginnings
                 Plugin.Instance?.ActivateScenario(chosen);
             });
             SetButtonText(chooseScenario, "Continue");
-            var back = MakeButton(page, "Leave scenario picker", .55f, -.62f, .82f, .58f, () =>
-            {
-                ClosePicker();
-                var plugin = Plugin.Instance;
-                if (plugin == null || plugin.ActiveScenario != null || !pickerFromNative) return;
-                // Opened from Sailwind's own panel: go back to it.
-                plugin.NativeMenu = true;
-                ApplyMenuMode();
-            });
+            var back = MakeButton(page, "Leave scenario picker", .55f, -.62f, .82f, .58f, LeavePicker);
             SetButtonText(back, "Back");
+        }
+
+        private void LeavePicker()
+        {
+            ClosePicker();
+            var plugin = Plugin.Instance;
+            if (plugin == null || plugin.ActiveScenario != null || !pickerFromNative) return;
+            // Opened from Sailwind's own panel: go back to it.
+            plugin.NativeMenu = true;
+            ApplyMenuMode();
+        }
+
+        // Escape steps back one level: the innermost open page leaves as its own
+        // Done, Cancel or Back button does, and the main panel (ours or Sailwind's)
+        // takes Sailwind's own Back to the main menu.
+        private void StepBack()
+        {
+            if (editing) CloseEditor();
+            else if (startingOptions != null && startingOptions.IsOpen) startingOptions.StepBack();
+            else if (profiles != null && profiles.IsOpen) profiles.StepBack();
+            else if (picking) LeavePicker();
+            else menu.ButtonClick(StartMenuButtonType.Back);
         }
 
         private static string ScenariosDescription() =>
