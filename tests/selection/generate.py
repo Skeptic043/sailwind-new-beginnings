@@ -188,9 +188,15 @@ panel_members += '\n'.join(block(panel_source, marker) for marker in [
     'private void Blur()', 'internal void StepBack()', 'private void Done()'])
 # Expose the unchanged tab/disable bodies to the behavioral fixture.
 panel_members = panel_members.replace('private void ShowTab(', 'internal void ShowTab(').replace('private void OnDisable()', 'internal void OnDisable()')
+crew = read('src/VirtualCrewUi.cs')
+crew_members = '\n'.join(statement(crew, marker) for marker in
+    ['private const int RowsPerPage', 'private int PageCount =>'])
+crew_members += '\n' + '\n'.join(block(crew, marker) for marker in
+    ['private MenuUiButton Button(', 'private void Update()', 'private void RefreshList()', 'private void ChangePage('])
 (here / 'Ui.generated.cs').write_text((here / 'UiHarness.template.cs').read_text()
-    .replace('// CREW_CALLBACKS', '\n'.join(block(read('src/VirtualCrewUi.cs'), marker) for marker in
-        ['private MenuUiButton Button(', 'private void Update()']))
+    .replace('// CREW_CALLBACKS', crew_members)
+    .replace('// CREW_ARROWS', '\n'.join(statement(crew, marker) for marker in
+        ['previousButton = Button(', 'nextButton = Button(']))
     .replace('// PRODUCTION_MEMBERS', ui_members)
     .replace('// PRODUCTION_PANEL_MEMBERS', panel_members)
     .replace('// PRODUCTION_REPEAT', block(options_ui, 'internal sealed class EquipmentButtonRepeat')), encoding='utf-8')

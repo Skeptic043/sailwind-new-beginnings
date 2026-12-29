@@ -106,7 +106,7 @@ namespace NewBeginnings
                 rows[i].description = "Select this crew member to edit, duplicate or delete them.";
             }
 
-            previousButton = Button(root, "Previous crew page", "<", -1.52f, -.56f, .36f, .44f, () => page--);
+            previousButton = Button(root, "Previous crew page", "<", -1.52f, -.56f, .36f, .44f, () => ChangePage(-1));
             var add = Button(root, "Add crew", "Add", -.98f, -.56f, .62f, .44f, BeginAdd);
             add.description = "Create a new starting crew member.";
             editButton = Button(root, "Edit crew", "Edit", -.32f, -.56f, .62f, .44f, BeginEdit);
@@ -115,7 +115,7 @@ namespace NewBeginnings
             duplicateButton.description = "Copy the selected crew member with a fresh random name.";
             deleteButton = Button(root, "Delete crew", "Delete", 1.04f, -.56f, .56f, .44f, DeleteSelected);
             deleteButton.description = "Remove the selected crew member from your starting roster.";
-            nextButton = Button(root, "Next crew page", ">", 1.52f, -.56f, .36f, .44f, () => page++);
+            nextButton = Button(root, "Next crew page", ">", 1.52f, -.56f, .36f, .44f, () => ChangePage(1));
 
             MenuUi.ButtonText(add).transform.localScale = Vector3.one * .011f;
             MenuUi.ButtonText(editButton).transform.localScale = Vector3.one * .011f;
@@ -245,6 +245,12 @@ namespace NewBeginnings
         }
 
         private int PageCount => Math.Max(1, ((roster?.Count ?? 0) + RowsPerPage - 1) / RowsPerPage);
+
+        private void ChangePage(int direction)
+        {
+            page += direction;
+            listMessage.text = "";
+        }
 
         private int CountFirstOfficers(int excludeIndex = -1)
         {
@@ -477,8 +483,8 @@ namespace NewBeginnings
             if (!editing && PageCount > 1)
             {
                 var scroll = Input.mouseScrollDelta.y;
-                if (scroll < -.01f && page + 1 < PageCount) { page++; Refresh(); }
-                else if (scroll > .01f && page > 0) { page--; Refresh(); }
+                if (scroll < -.01f && page + 1 < PageCount) { ChangePage(1); Refresh(); }
+                else if (scroll > .01f && page > 0) { ChangePage(-1); Refresh(); }
             }
             if (editing && editingMember != null)
             {

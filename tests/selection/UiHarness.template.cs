@@ -72,17 +72,20 @@ class UiHarness
             internal static bool GetMouseButtonDown(int button) => clicked && button == 0;
             internal static bool GetKeyDown(KeyCode key) => false;
             internal static bool GetKey(KeyCode key) => false;
-            internal static (float x, float y) mouseScrollDelta => (0, 0);
+            internal static (float x, float y) mouseScrollDelta;
         }
         static class Application { internal static bool isFocused => true; }
-        class StartingCrewMember { internal const int MaximumNameLength = 24; internal string Name = "Geo"; }
-        StartingCrewMember editingMember = new();
+        StartingCrewMember editingMember = new() { Name = "Geo" };
         bool typingName = true, selectAll, editing = true, IsOpen = true;
-        int page, PageCount = 1;
+        int page, selectedIndex = -1;
+        List<StartingCrewMember> roster = new();
+        TextMesh listMessage = new();
+        MenuUiButton[] rows = Enumerable.Range(0, RowsPerPage).Select(_ => new MenuUiButton()).ToArray();
+        MenuUiButton previousButton, nextButton, editButton = new(), duplicateButton = new(), deleteButton = new();
         CrewEditor owner => this;
         MenuUiButton MakeButton(Transform root, string name, float x, float y, float w, float h, Action click)
             => new MenuUiButton { Click = click };
-        void Refresh() { }
+        void Refresh() { if (!editing) RefreshList(); }
         void RefreshEditor() { }
         void HandleEditorPointerInput() { }
         // CREW_CALLBACKS
@@ -106,6 +109,31 @@ class UiHarness
             Input.clicked = false;
             field.Click();
             check(typingName && selectAll, "pickup disabled outside text entry");
+
+            editing = typingName = false;
+            var root = new Transform();
+            // CREW_ARROWS
+            for (int i = 1; i <= 6; i++) roster.Add(new StartingCrewMember { Name = "Sailor " + i });
+            Refresh();
+            void CheckPage(int number, int first) =>
+                check(listMessage.text.Contains($"page {number}/2") && rows[0].text.text.Contains("Sailor " + first),
+                    "crew roster label and rows should show page " + number + ", got " + listMessage.text);
+            CheckPage(1, 1);
+            nextButton.Click();
+            CheckPage(2, 6);
+            previousButton.Click();
+            CheckPage(1, 1);
+            listMessage.text = "Duplicated as Sailor 6.";
+            Input.mouseScrollDelta = (0, 1);
+            Update();
+            check(listMessage.text == "Duplicated as Sailor 6.", "scrolling past first page cleared crew feedback");
+            Input.mouseScrollDelta = (0, -1);
+            Update();
+            CheckPage(2, 6);
+            Input.mouseScrollDelta = (0, 1);
+            Update();
+            CheckPage(1, 1);
+            Input.mouseScrollDelta = (0, 0);
         }
     }
 
