@@ -135,7 +135,7 @@ namespace NewBeginnings
             foreach (var island in Resources.FindObjectsOfTypeAll<IslandHorizon>().Where(item => Loaded(item) &&
                 KnownSites.IsPonderingPeak(item)))
                 catalog.Ports.Add(new PortChoice { Key = KnownSites.PonderingPeakKey, SiteIdentity = KnownSites.PonderingPeakKey,
-                    Island = island, DockRoot = island.transform, Region = 1, Pool = PortPool.Emerald,
+                    Island = island, DockRoot = island.transform, Region = 1, Pool = PortPool.SmallIslands,
                     DisplayName = "Pondering Peak" });
 
             var chronos = catalog.Ports.FirstOrDefault(KnownSites.IsChronos);

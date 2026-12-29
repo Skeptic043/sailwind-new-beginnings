@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.4
+
+### Fixed
+
+- `Random Port` now only picks Pondering Peak when `Small Islands` is enabled (thanks Dixit on Discord)
+
 ## 1.11.3
 
 ### New

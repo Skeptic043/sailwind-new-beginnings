@@ -89,6 +89,19 @@ namespace NewBeginnings
                 "ordinary native berth entered authored planning without registration");
         }
 
+        private static void PonderingPeakPool()
+        {
+            Objects.Clear();
+            var island = On<IslandHorizon>("island 39 E (onsen)");
+            island.islandIndex = 39;
+            Resources.Objects = Objects.ToArray();
+            var catalog = new SelectionCatalog();
+            StartDestinations.Complete(catalog);
+            var peak = catalog.Ports.Single(item => item.SiteIdentity == KnownSites.PonderingPeakKey);
+            Check(peak.Region == 1 && peak.Pool == PortPool.SmallIslands,
+                "Pondering Peak should stay in Emerald but roll only with Small Islands enabled");
+        }
+
         private static void AuthoritativeOverlayAndConflicts()
         {
             var fixture = PortFixture(12, "port E 12 New Port", "New Port");
@@ -236,6 +249,7 @@ namespace NewBeginnings
             try
             {
                 NoRegistrationBaseline();
+                PonderingPeakPool();
                 AuthoritativeOverlayAndConflicts();
                 LifecycleAndValidation();
                 TriggerBoundariesAndYardScope();
