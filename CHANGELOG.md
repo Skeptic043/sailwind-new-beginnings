@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.5
+
+### Fixed
+
+- `Random Port` now only picks Pondering Peak when `Small Islands` is enabled (thanks Dixit on Discord)
+- Page number now increases in the Virtual Crew submenu (thanks to Knights Who Say on discord)
+
 ## 1.11.4
 
 ### Fixed
