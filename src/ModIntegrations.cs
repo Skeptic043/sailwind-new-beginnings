@@ -19,6 +19,7 @@ namespace NewBeginnings
         internal const string FurstMateId = "com.roy.furstmate";
         internal const string ShipShuffleId = "com.skeptic043.sailwind.shipshuffle";
         internal const string VirtualCrewId = "com.zorkinian.virtualcrew";
+        internal const string RealisticSkiesId = "com.kingcam16.realisticskies";
 
         internal static bool HasClimate => IsLoaded(ClimateId);
         internal static bool HasSailDamage => IsLoaded(SailDamageId);
@@ -266,6 +267,51 @@ namespace NewBeginnings
             catch (Exception exception)
             {
                 Plugin.Instance?.Warn("FurstMate booby could not be spawned: " + exception.Message);
+            }
+        }
+
+        private static bool realisticSkiesResolved;
+        private static FieldInfo lostAtSeaSelectedField;
+        private static MethodInfo lostAtSeaShowMethod;
+        private static MethodInfo lostAtSeaLeaveMethod;
+
+        // Realistic Skies adds a "Lost at Sea" stop to Sailwind's native region
+        // carousel without resetting it on Back. If the player viewed that stop
+        // and returned to New Beginnings, clear its selection and restore the
+        // native confirm button and preview ship before New Beginnings starts.
+        internal static bool DismissRealisticSkiesScenario(StartMenu menu)
+        {
+            if (!realisticSkiesResolved)
+            {
+                realisticSkiesResolved = true;
+                var assembly = PluginAssembly(RealisticSkiesId);
+                if (assembly != null)
+                {
+                    var menuType = assembly.GetType("RealisticSkies.LostAtSeaMenu", false);
+                    lostAtSeaSelectedField = menuType != null ? AccessTools.Field(menuType, "Selected") : null;
+                    lostAtSeaShowMethod = menuType != null
+                        ? AccessTools.Method(menuType, "Show", new[] { typeof(bool), typeof(StartMenu) }) : null;
+                    var startType = assembly.GetType("RealisticSkies.LostAtSeaStart", false);
+                    lostAtSeaLeaveMethod = startType != null
+                        ? AccessTools.Method(startType, "LeaveScene", Type.EmptyTypes) : null;
+                }
+            }
+            if (lostAtSeaSelectedField == null) return false;
+            try
+            {
+                if (!(lostAtSeaSelectedField.GetValue(null) is bool selected) || !selected)
+                    return false;
+                lostAtSeaSelectedField.SetValue(null, false);
+                if (menu != null)
+                    lostAtSeaShowMethod?.Invoke(null, new object[] { false, menu });
+                lostAtSeaLeaveMethod?.Invoke(null, null);
+                Plugin.Instance?.DebugLog("Cleared Realistic Skies Lost at Sea selection on return to New Beginnings.");
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Plugin.Instance?.Warn("Realistic Skies Lost at Sea state could not be cleared: " + exception.Message);
+                return false;
             }
         }
 

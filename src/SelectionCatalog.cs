@@ -129,7 +129,8 @@ namespace NewBeginnings
                 { 232, Tuple.Create<string, BoatSize?, string, string>("BOAT CAGAFUEGO (232)(Clone)", null, "Cagafuego", "Age of Exploration") },
                 { 242, Tuple.Create<string, BoatSize?, string, string>("BOAT swan_class (242)", BoatSize.Large, "Swan", "Swan") },
                 { 260, Tuple.Create<string, BoatSize?, string, string>("BOAT SAN JUAN (260)", BoatSize.Large, "San Juan", "San Juan") },
-                { 275, Tuple.Create<string, BoatSize?, string, string>("FFL Paraw", BoatSize.Small, "Paraw", "Paraw") }
+                { 275, Tuple.Create<string, BoatSize?, string, string>("FFL Paraw", BoatSize.Small, "Paraw", "Paraw") },
+                { 1309, Tuple.Create<string, BoatSize?, string, string>("BOAT The Starling (1309)", null, "The Starling", "The Starling") }
             };
 
         // The three stock boat families are sold in these home archipelagos.

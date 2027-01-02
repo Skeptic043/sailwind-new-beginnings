@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.11.6
+
+### New
+
+- Added [Black Box](https://github.com/JohnGilb/SailwindBlackBox) integration
+- Recognize [The Starling](https://github.com/Dixiecapt/The-Starling) by name in boat selection
+
+### Fixed
+
+- Returning from [Fluffy's Realistic Skies](https://github.com/FluffyJesus/Realistic-Skies)' `Lost at Sea` start to the normal New Beginnings menu now clears its menu overlay and restores `Continue`
+
 ## 1.11.5
 
 ### Fixed

@@ -579,6 +579,8 @@ namespace NewBeginnings
 
         private void HideNativeRegionChoice()
         {
+            if (menu != null && !EditingAny)
+                ModIntegrations.DismissRealisticSkiesScenario(menu);
             var choice = menu != null ? ChoiceUiField?.GetValue(menu) as GameObject : null;
             if (choice == null) return;
             var root = choice.transform;

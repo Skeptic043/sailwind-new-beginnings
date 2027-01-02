@@ -7,9 +7,10 @@ using UnityEngine;
 
 namespace NewBeginnings
 {
-    [BepInPlugin(Id, "New Beginnings", "1.11.5")]
+    [BepInPlugin(Id, "New Beginnings", "1.11.6")]
     [BepInDependency(ScrambledSeasIntegration.Id, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.nandbrew.sailwinddifficulty", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("com.johngilb.blackbox", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "com.skeptic043.sailwind.newbeginnings";
@@ -45,6 +46,7 @@ namespace NewBeginnings
             {
                 selection = new SelectionConfig(Config);
                 startingOptions = new StartingOptionsConfig(Config);
+                ProblemReports.Register(Config);
                 setupProfiles = new SetupProfiles(System.IO.Path.Combine(Paths.ConfigPath, Id + ".profiles"));
                 harmony = new Harmony(Id);
                 harmony.PatchAll(typeof(Plugin).Assembly);
@@ -234,7 +236,10 @@ namespace NewBeginnings
             // Overrides are current: every entry change and file reload rereads them.
             var catalog = SelectionCatalog.Discover(selection.Overrides);
             if (catalog.TryChoose(Settings, Exclusions, random, out pair, out reason))
+            {
+                ProblemReports.RecordChoice(pair);
                 return true;
+            }
             if (catalog.Rejections.Count > 0)
                 reason += " " + catalog.Rejections[0];
             return false;
@@ -257,11 +262,23 @@ namespace NewBeginnings
             ScenarioAlcohol.Tick();
         }
 
-        internal void Report(string message) => Logger.LogInfo(message);
+        internal void Report(string message)
+        {
+            Logger.LogInfo(message);
+            ProblemReports.Log("Info", message);
+        }
         internal void DebugLog(string message) => Logger.LogDebug(message);
-        internal void Warn(string message) => Logger.LogWarning(message);
-        internal void Error(string message, Exception exception) =>
-            Logger.LogError(exception == null ? message : message + " " + exception);
+        internal void Warn(string message)
+        {
+            Logger.LogWarning(message);
+            ProblemReports.Log("Warn", message);
+        }
+        internal void Error(string message, Exception exception)
+        {
+            var text = exception == null ? message : message + " " + exception;
+            Logger.LogError(text);
+            ProblemReports.Log("Error", text);
+        }
 
         private void OnDestroy()
         {
